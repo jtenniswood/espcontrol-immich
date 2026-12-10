@@ -8,6 +8,8 @@ Each configured frame is one native Home Assistant device. Entity IDs are genera
 | Date/Location/People/Tags/Rating/Camera | Sensors | Details for the single photo, or the left photo in a pair |
 | Favourite | Sensor | Yes if the single photo (or left photo in a pair) is a favourite in Immich, No if it is not; blank when the status is missing |
 | Slideshow | Switch | Pause or resume automatic advancement |
+| Crossfade | Switch (Configuration) | Blend successive photos on compatible EspControl screensavers. Enabled by default for each frame. |
+| Crossfade speed | Select (Configuration) | Slow (2 seconds), Medium (1 second, default), or Fast (0.5 seconds). |
 | Screen shape | Select (Configuration) | Choose Landscape (1280 × 800), Portrait (800 × 1280), or Square (720 × 720); saves the choice and reloads the frame |
 | Photo fit | Select (Configuration) | Crop to fit or Show full image |
 | Portrait images | Select (Configuration) | Single portrait photos only; Single and Paired portrait photos; Paired portrait photos only |
@@ -16,6 +18,8 @@ Each configured frame is one native Home Assistant device. Entity IDs are genera
 | Portrait image window | Number (Configuration) | 0–7 days between paired portraits; default 2 days; 0 means the same date |
 | Slideshow Timer | Number (Controls) | 10–86,400 seconds |
 | Next, Previous, Clear cache | Buttons | Manual frame controls |
+
+The Image entity publishes `espcontrol_crossfade` (boolean) and `espcontrol_crossfade_speed` (`slow`, `medium`, or `fast`) when the frame’s settings change. The JPEG and image timestamp stay tied to the displayed photo.
 
 The Image entity exposes `open_in_immich` for the single/left photo and `open_second_photo_in_immich` only when a right photo exists. Each is an Immich web URL (`/photos/<asset-id>`) without the API key. Links use the same snapshot as the image, including cached slides and Previous navigation.
 

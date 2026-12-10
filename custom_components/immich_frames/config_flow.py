@@ -14,6 +14,8 @@ from .const import (
     CONF_ALBUM_ID,
     CONF_ALBUM_IDS,
     CONF_API_KEY,
+    CONF_CROSSFADE,
+    CONF_CROSSFADE_SPEED,
     CONF_FALLBACK,
     CONF_FRAME_NAME,
     CONF_INTERVAL,
@@ -227,6 +229,8 @@ class FrameSettingsFlow:
         if entry is not None:
             for field in (
                 *PHOTO_SELECTION_DEFAULTS,
+                CONF_CROSSFADE,
+                CONF_CROSSFADE_SPEED,
                 CONF_INTERVAL,
                 CONF_SCREEN_SHAPE,
                 CONF_PHOTO_FIT,

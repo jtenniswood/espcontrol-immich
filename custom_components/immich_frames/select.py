@@ -4,7 +4,7 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import (
-    CONF_PHOTO_FIT, DOMAIN, photo_fit,
+    CONF_CROSSFADE_SPEED, CONF_PHOTO_FIT, CROSSFADE_SPEEDS, DEFAULT_CROSSFADE_SPEED, DOMAIN, photo_fit,
 )
 from .core.settings import SETTINGS
 from .entity import ImmichFrameEntity
@@ -12,11 +12,14 @@ from .entity import ImmichFrameEntity
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([
+    entities = [
         FrameSettingSelect(coordinator, spec.entity_key or spec.key,
                            list(dict(spec.choices)), spec.default, spec.icon, config_key=spec.key)
         for spec in SETTINGS if spec.choices
-    ])
+    ]
+    entities.append(FrameSettingSelect(coordinator, CONF_CROSSFADE_SPEED, list(CROSSFADE_SPEEDS),
+                                       DEFAULT_CROSSFADE_SPEED, "mdi:speedometer"))
+    async_add_entities(entities)
 
 
 class FrameSettingSelect(ImmichFrameEntity, SelectEntity):
