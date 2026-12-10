@@ -17,8 +17,8 @@ match = re.search(
 )
 assert match, "Missing container version"
 assert package == match[1], "Python package and container versions disagree"
-# Separate package versions are supported deliberately. The release tag is the
-# native integration version; containers are tagged with the same release ref.
+# Explicit release tags use the full source manifest version. Automatic builds
+# stamp the workflow run number into the packaged manifest.
 tag = os.environ.get("RELEASE_TAG")
 if tag:
     assert tag == f"v{integration}", (

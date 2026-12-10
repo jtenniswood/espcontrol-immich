@@ -1,5 +1,7 @@
 {
   "name": "EspControl Immich Companion",
   "content_in_root": false,
+  "zip_release": true,
+  "filename": "immich_frames.zip",
   "homeassistant": "2024.8.0"
 }
