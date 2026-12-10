@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Smoke-test the actual wheel or HACS directory outside the checkout."""
+"""Smoke-test the installed wheel, HACS directory or release ZIP outside the checkout."""
 
 import argparse
+import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,7 +21,10 @@ def run(*args, cwd):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("kind", choices=("wheel", "hacs"))
+    parser.add_argument("--archive", type=Path, help="Install a packaged HACS ZIP")
     args = parser.parse_args()
+    if args.archive and args.kind != "hacs":
+        parser.error("--archive is only supported for HACS")
     with tempfile.TemporaryDirectory(prefix="immich-installation-") as directory:
         root = Path(directory)
         installed = root / "installed"
@@ -55,6 +61,13 @@ def main():
                 str(wheel),
                 cwd=root,
             )
+        elif args.archive:
+            integration = installed / "custom_components/immich_frames"
+            with zipfile.ZipFile(args.archive) as archive:
+                archive.extractall(integration)
+            version = json.loads((integration / "manifest.json").read_text())["version"]
+            if (tag := os.environ.get("RELEASE_TAG")) and tag != f"v{version}":
+                raise ValueError(f"Packaged manifest {version} does not match {tag}")
         else:
             shutil.copytree(
                 ROOT / "custom_components/immich_frames",

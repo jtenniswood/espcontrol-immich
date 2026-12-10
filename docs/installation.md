@@ -17,9 +17,9 @@ See [Using your frame](native-integration.md) for all controls. Add the integrat
 
 ## Manual installation
 
-Copy the entire `custom_components/immich_frames` directory from your chosen release into `<config>/custom_components/immich_frames`, where `<config>` contains Home Assistant's `configuration.yaml`. Restart Home Assistant and add the integration as above.
+Download `immich_frames.zip` from your chosen GitHub release. Extract its contents into `<config>/custom_components/immich_frames/` so that `manifest.json` sits directly inside that directory. Restart Home Assistant and add the integration as above.
 
-The same process works for a development branch. Back up the existing integration and Home Assistant configuration before replacing it, and keep only one installed copy. See [migration and rollback](architecture.md#settings-upgrades-and-rollback) when testing an upgrade.
+For a development branch, copy its `custom_components/immich_frames` directory into `<config>/custom_components/`. Back up the existing integration and Home Assistant configuration before replacing it, and keep only one installed copy. See [migration and rollback](architecture.md#settings-upgrades-and-rollback) when testing an upgrade.
 
 ## Immich connection and permissions
 

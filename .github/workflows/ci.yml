@@ -2,6 +2,10 @@ name: Immich Frames CI
 
 on:
   workflow_call:
+    inputs:
+      tag:
+        description: Explicit version for a manual or externally published release
+        type: string
   workflow_dispatch:
   pull_request:
   push:
@@ -9,6 +13,11 @@ on:
 
 permissions:
   contents: read
+
+# Serialize release runs from validation through publication, including bursts of merges.
+concurrency:
+  group: immich-ci-${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.tag) && 'release' || github.run_id }}
+  queue: max
 
 jobs:
   tests:
@@ -31,6 +40,9 @@ jobs:
       - run: python -c "import json, pathlib; [json.loads(path.read_text()) for path in pathlib.Path('custom_components/immich_frames').glob('*.json')]"
 
   native-integration:
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+      filename: ${{ steps.package.outputs.filename }}
     runs-on: [self-hosted, Linux, X64, espcontrol-immich]
     steps:
       - uses: actions/checkout@v7
@@ -41,7 +53,22 @@ jobs:
       - run: python -m pip install '.[test]' -r requirements-native-test.txt
       - run: ruff check --select F821,F822,F823 custom_components src
       - run: pytest -q tests_native
-      - run: python scripts/check_installation.py hacs
+      - name: Package the HACS integration
+        id: package
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: python scripts/package_integration.py "$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
+      - name: Test installing the release ZIP
+        env:
+          FILENAME: ${{ steps.package.outputs.filename }}
+          RELEASE_TAG: ${{ steps.package.outputs.tag }}
+        run: python scripts/check_installation.py hacs --archive "$RUNNER_TEMP/$FILENAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hacs-integration
+          path: ${{ runner.temp }}/${{ steps.package.outputs.filename }}
+          if-no-files-found: error
+          overwrite: true
 
   hassfest:
     runs-on: [self-hosted, Linux, X64, espcontrol-immich]
@@ -91,3 +118,15 @@ jobs:
           path: ${{ runner.temp }}/candidate-${{ matrix.name }}/
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
+
+  release:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || ((github.event_name == 'workflow_dispatch' || github.event_name == 'release') && inputs.tag != '')
+    needs: [container, native-integration]
+    uses: ./.github/workflows/publish.yml
+    with:
+      tag: ${{ needs.native-integration.outputs.tag }}
+      filename: ${{ needs.native-integration.outputs.filename }}
+    permissions:
+      contents: write
+      packages: write

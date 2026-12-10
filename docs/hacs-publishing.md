@@ -11,15 +11,14 @@ The integration supports HACS custom-repository installation. Inclusion in the d
 - Ship exactly one integration under `custom_components/immich_frames`, including all its runtime files and the local `brand/icon.png` asset.
 - Keep the supplied EspControl icon exports current; see [branding](branding/README.md) for regeneration, Home Assistant version support, and the HACS dashboard icon limitation.
 - Maintain the required fields in `custom_components/immich_frames/manifest.json`, including the version, owner, documentation, and issue tracker.
-- Keep `hacs.json` at the repository root. HACS downloads the integration directory from the selected Git ref; no release ZIP or `filename` setting is needed.
+- Keep `hacs.json` at the repository root. HACS installs the `immich_frames.zip` asset attached to each release. The ZIP contains `manifest.json` at its root.
 
 ## Validation and release
 
 1. Open a pull request and check **HACS**, **Hassfest**, and the existing test suites. The HACS workflow deliberately has no ignored checks. It runs on pushes, pull requests, published releases, and manual dispatches; it has no scheduled trigger. For the initial licence addition, HACS may continue to report a missing licence until GitHub detects it on the default branch; inspect the individual check results and rerun after merge.
 2. Test installation through HACS on a Home Assistant instance, restart, and add a frame using an Immich server. Confirm that its image and controls work. Automated tests use mocked Immich responses and do not replace this installation check.
-3. Merge the reviewed changes into the repository's default branch and verify its checks pass. The current default branch is `feature/immich-frames-foundation`; do not assume `main` is the release source.
-4. Update the integration's manifest version for the release through a reviewed pull request and let validation pass on that commit. Use **Actions → Publish Immich Frames → Run workflow** on the reviewed ref with the matching version tag. The workflow validates that commit and builds the images before creating the public release; for example `v0.2.14` for manifest version `0.2.14`. A tag alone does not meet the default-list requirements. Use the next available version if that example has already been used.
-5. Verify **HACS validation** passes for the published release without ignored checks. The existing release workflow also publishes the optional renderer images; inspect that workflow separately.
+3. Merge the reviewed changes into `main`. **Immich Frames CI** takes the major and minor version from the integration manifest and uses its workflow run number as the patch. For example, run 315 on the `0.2` series packages `0.2.315` and tags the merge commit `v0.2.315`. Pull requests also build and test a ZIP. Only pushes to `main` publish automatically.
+4. Check that the run published both renderer architectures and that the GitHub release contains `immich_frames.zip` and both container provenance files. Rerun failed jobs to retry the same release number.
 
 HACS uses the latest published release when one exists. Fixes that only exist on a branch will not repair an older release used by the default-list validator.
 

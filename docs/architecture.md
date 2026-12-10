@@ -17,7 +17,7 @@ Home Assistant is the primary interface. The optional container uses the same ph
 | Home Assistant platform modules | Forms, entities, timers, native lifecycle and stable identifiers |
 | `src/immich_frames` | Container HTTP interface, handwritten web page, SQLite configuration and compatibility adapters for its existing Photo/Slide objects |
 | `scripts/product_contract.py` | Generated English control descriptions and settings reference |
-| `scripts/check_installation.py` | Isolated HACS-directory and wheel installation smoke tests |
+| `scripts/check_installation.py` | Isolated HACS ZIP, integration directory and wheel installation smoke tests |
 
 The shared engine has no Home Assistant dependency. It lives inside the integration directory so a HACS download is self-contained. The Python wheel packages those same source files; there is no second editable copy. Compatibility adapters translate the container's old data objects without implementing a second renderer, source selector or HTTP client.
 
@@ -53,11 +53,11 @@ Run app/core tests with `pytest -q`; run the Home Assistant suite separately wit
 
 Generate a repeatable visual acceptance sheet with `python scripts/render_examples.py /tmp/immich-examples.png`.
 
-Run `python scripts/product_contract.py --check` to check generated content, or omit `--check` to regenerate it after a settings change. Run `python scripts/check_release.py` to verify package/container versions. Native integration and container versions are separate; a release tag must match the native manifest and identifies the exact source commit used for both container images.
+Run `python scripts/product_contract.py --check` to check generated content, or omit `--check` to regenerate it after a settings change. Run `python scripts/check_release.py` to check the package and container versions, which are independent of the HACS version.
 
-The supported release path is **Actions → Publish Immich Frames → Run workflow**: select the reviewed ref and supply its matching version tag. It validates the exact commit, checks for conflicting tags/releases, publishes both container architectures and their manifest, and only then creates the public GitHub release. No public release is created if a prerequisite fails. Container images are published in the same workflow because releases created with the workflow token do not start a second release-triggered run.
+Each push to `main` publishes a release after CI and HACS validation pass. The integration manifest supplies the major and minor version. The CI run number supplies the patch, so a retry keeps the same version. The workflow stamps that version into the HACS ZIP and tests installing it. The Git tag and both renderer images use the same `vMAJOR.MINOR.RUN_NUMBER` tag. The release includes generated notes, the tested ZIP and both image provenance files.
 
-The existing `release: published` trigger remains for releases created outside that path; it validates before publishing container images. A manually published GitHub release is already visible to HACS while those checks run. This automation cannot prevent a repository administrator from bypassing the supported release path.
+For an explicit release, use **Actions → Publish Immich Frames → Run workflow** on a reviewed ref and supply `v` followed by its full source manifest version. If publishing a GitHub release yourself, attach the matching ZIP first. The published-release event validates and publishes the container images.
 
 Hassfest copies the integration into its validation container. It does not bind-mount a runner path, which may be invisible to the Docker daemon on a self-hosted runner.
 
@@ -119,8 +119,8 @@ The release workflow downloads those same archives from its validation run,
 checks their provenance, and publishes them without a second build. It verifies
 that each registry manifest references the tested configuration, then assembles
 the multi-architecture manifest from the verified registry digests. Provenance
-files are attached to a draft GitHub release before it becomes public. HACS
-continues to install the integration from the release's checked source commit.
+files and the tested HACS ZIP are attached to a draft GitHub release before
+it becomes public.
 
 Mutable dependency ranges may resolve differently in a later run; that does
 not change the bytes promoted from this run. For local rehearsal, build an

@@ -1,0 +1,143 @@
+name: Publish validated artifacts
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      filename:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  hacs:
+    uses: ./.github/workflows/validate.yml
+
+  release-target:
+    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.target.outputs.result }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: target
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { checkTarget } = require('./scripts/github_release.cjs');
+            const release = await checkTarget(github, context);
+            return !release || release.draft || context.eventName === 'release';
+
+  publish:
+    needs: [hacs, release-target]
+    if: needs.release-target.outputs.publish == 'true'
+    permissions:
+      contents: read
+      packages: write
+    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    strategy:
+      matrix:
+        include:
+          - name: amd64
+            platform: linux/amd64
+            base: ghcr.io/home-assistant/amd64-base:latest
+          - name: arm64
+            platform: linux/arm64
+            base: ghcr.io/home-assistant/aarch64-base:latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+      - uses: actions/download-artifact@v8
+        with:
+          name: container-${{ matrix.name }}
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the tested archive and source commit
+        env:
+          CANDIDATE_IMAGE: immich-frames:candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.name }}
+        run: python scripts/container_artifact.py verify --archive "$RUNNER_TEMP/candidate/image.tar" --image "$CANDIDATE_IMAGE" --commit "$GITHUB_SHA"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image without rebuilding
+        env:
+          ARCH: ${{ matrix.name }}
+        run: |
+          CANDIDATE_ID=$(python -c 'import json, os; print(json.load(open(os.environ["RUNNER_TEMP"] + "/candidate/image.json"))["image_id"])')
+          docker tag "$CANDIDATE_ID" "${IMAGE}:${RELEASE_TAG}-${ARCH}"
+          docker push "${IMAGE}:${RELEASE_TAG}-${ARCH}"
+          docker buildx imagetools inspect "${IMAGE}:${RELEASE_TAG}-${ARCH}" --raw > "$RUNNER_TEMP/candidate/registry.json"
+          python scripts/check_published_image.py "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: published-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/candidate/image.json
+            ${{ runner.temp }}/candidate/registry.json
+            ${{ runner.temp }}/candidate/digest.txt
+          if-no-files-found: error
+          overwrite: true
+
+  manifest:
+    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    needs: publish
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: published-*
+          path: ${{ runner.temp }}/published
+      - name: Create multi-architecture manifest from verified digests
+        run: |
+          AMD_DIGEST=$(cat "$RUNNER_TEMP/published/published-amd64/digest.txt")
+          ARM_DIGEST=$(cat "$RUNNER_TEMP/published/published-arm64/digest.txt")
+          docker buildx imagetools create --tag "${IMAGE}:${RELEASE_TAG}" "${IMAGE}@${AMD_DIGEST}" "${IMAGE}@${ARM_DIGEST}"
+
+  github-release:
+    if: github.event_name != 'release'
+    needs: manifest
+    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: hacs-integration
+          path: ${{ runner.temp }}/hacs
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: published-*
+          path: ${{ runner.temp }}/published
+      - name: Attach the tested ZIP and provenance, then publish the release
+        uses: actions/github-script@v9
+        env:
+          HACS_FILENAME: ${{ inputs.filename }}
+        with:
+          script: |
+            const { publishRelease } = require('./scripts/github_release.cjs');
+            await publishRelease(github, context);
