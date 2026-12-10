@@ -1,27 +1,30 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import stat
+import threading
 import uuid
+from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from aiohttp import web
 
-from .immich_client import ImmichClient, ImmichError
+from custom_components.immich_frames.core.client import ImmichApi
+from custom_components.immich_frames.core.errors import ImmichApiError as ImmichError
 from .models import FrameConfig, Photo, Slide
 from .filtering import FilterValidationError
-from .selection import ClientAdapter
 from custom_components.immich_frames.core.engine import snapshot
-from dataclasses import asdict
 from custom_components.immich_frames.core.session import FrameSession
 from custom_components.immich_frames.core.cache import (
     SnapshotStore,
     connection_identity,
-    signature,
 )
 from .storage import Storage
 from . import __version__
@@ -45,46 +48,42 @@ class FrameApp:
                 config["immich_api_key"],
             )
         self.sessions: dict[str, FrameSession] = {}
-        self.clients: dict[str, ImmichClient] = {}
+        self.clients: dict[str, ImmichApi] = {}
         self.client = (
             self._client_for("default")
             if self.storage.get_connection("default")
             else None
         )
         self.tasks: dict[str, asyncio.Task[None]] = {}
+        self._cache_lock = threading.Lock()
         self.cache_dir = data_dir / "cache"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache_limit_bytes = (
             max(16, int(config.get("cache_limit_mb", 256))) * 1024 * 1024
         )
 
-    def _client_for(self, connection_id: str) -> ImmichClient:
+    def _client_for(self, connection_id: str) -> ImmichApi:
         if connection_id in self.clients:
             return self.clients[connection_id]
         connection = self.storage.get_connection(connection_id)
         if connection is None:
             raise ValueError(f"Unknown Immich connection: {connection_id}")
-        client = ImmichClient(connection[1], connection[2])
+        client = ImmichApi(connection[1], connection[2])
         self.clients[connection_id] = client
         return client
 
+    async def _produce(self, connection_id, settings, generation, recent_ids, **clock):
+        return await snapshot(
+            self._client_for(connection_id), settings, generation, recent_ids, **clock
+        )
+
     def _session_for(self, frame: FrameConfig) -> FrameSession:
         if frame.frame_id not in self.sessions:
-
-            async def produce(settings, generation, recent_ids, **clock):
-                return await snapshot(
-                    ClientAdapter(self._client_for(frame.connection_id)),
-                    settings,
-                    generation,
-                    recent_ids,
-                    **clock,
-                )
-
             self.sessions[frame.frame_id] = FrameSession(
                 frame.settings(),
                 self._connection_identity(frame),
                 self._store(frame),
-                produce,
+                partial(self._produce, frame.connection_id),
             )
         return self.sessions[frame.frame_id]
 
@@ -118,7 +117,6 @@ class FrameApp:
     async def refresh_frame(self, frame: FrameConfig, force: bool = False) -> None:
         try:
             await self._session_for(frame).refresh(force=force)
-            await asyncio.to_thread(self.enforce_cache_limit)
         except ImmichError:
             LOG.warning("Unable to refresh frame %s", frame.name, exc_info=True)
 
@@ -131,26 +129,13 @@ class FrameApp:
 
     def start_frame(self, frame: FrameConfig) -> None:
         session = self._session_for(frame)
-        unchanged = signature(session.settings, session.connection) == signature(
-            frame.settings(), self._connection_identity(frame)
-        )
-        session.configure(frame.settings(), self._connection_identity(frame))
-
-        async def produce(settings, generation, recent_ids, **clock):
-            return await snapshot(
-                ClientAdapter(self._client_for(frame.connection_id)),
-                settings,
-                generation,
-                recent_ids,
-                **clock,
-            )
-
-        session.produce = produce
+        changed = session.configure(frame.settings(), self._connection_identity(frame))
+        session.produce = partial(self._produce, frame.connection_id)
         old = self.tasks.pop(frame.frame_id, None)
         if old:
             old.cancel()
         self.tasks[frame.frame_id] = asyncio.create_task(
-            self.frame_loop(frame, delay_first=bool(old and unchanged))
+            self.frame_loop(frame, delay_first=bool(old and not changed))
         )
 
     async def create_frame(self, request: web.Request) -> web.Response:
@@ -188,7 +173,24 @@ class FrameApp:
 
         return web.Response(text=home_page(), content_type="text/html")
 
-    async def list_frames(self, _: web.Request) -> web.Response:
+    async def list_frames(self, request: web.Request) -> web.Response:
+        if request.query.get("view") == "dashboard":
+            frames = []
+            for frame_id, name in self.storage.frame_names():
+                session = self.sessions.get(frame_id)
+                current = session.current if session else None
+                preview = None
+                if current:
+                    preview = {
+                        "image_url": self._image_url(frame_id, current.generation),
+                        "created_at": current.created_at.isoformat(),
+                        "paused": session.paused,
+                        "using_cache": current.using_cache,
+                        "taken_at": current.primary.get("captured"),
+                        "people": current.primary.get("people", []),
+                    }
+                frames.append({"frame_id": frame_id, "name": name, "preview": preview})
+            return web.json_response(frames, headers={"Cache-Control": "no-store"})
         return web.json_response(
             [
                 {
@@ -228,27 +230,23 @@ class FrameApp:
                 text="name, url and api_key are required; url must be http or https"
             )
         try:
-            async with ImmichClient(url, api_key) as test_client:
-                await test_client.validate_connection()
-                version = await test_client.version()
+            async with ImmichApi(url, api_key) as test_client:
+                version = await test_client.validate_connection()
         except Exception as exc:
             raise web.HTTPBadGateway(
                 text=f"Unable to verify Immich connection: {exc}"
             ) from exc
         self.storage.save_connection(connection_id, name, url, api_key)
-        for frame in self.storage.list_frames():
-            if frame.connection_id == connection_id and frame.frame_id in self.sessions:
-                self.sessions[frame.frame_id].configure(
-                    frame.settings(), self._connection_identity(frame)
-                )
-        old_client = self.clients.pop(connection_id, None)
-        if old_client:
-            await old_client.close()
-        client = ImmichClient(url, api_key)
+        old_client = self.clients.get(connection_id)
+        client = ImmichApi(url, api_key)
         self.clients[connection_id] = client
+        if connection_id == "default":
+            self.client = client
         for frame in self.storage.list_frames():
             if frame.connection_id == connection_id:
                 self.start_frame(frame)
+        if old_client:
+            await old_client.close()
         return web.json_response(
             {"id": connection_id, "name": name, "url": url, "version": version},
             status=201,
@@ -309,14 +307,7 @@ class FrameApp:
         return web.json_response({"frame_ids": imported}, status=201)
 
     async def refresh(self, request: web.Request) -> web.Response:
-        frame = next(
-            (
-                item
-                for item in self.storage.list_frames()
-                if item.frame_id == request.match_info["frame_id"]
-            ),
-            None,
-        )
+        frame = self.storage.get_frame(request.match_info["frame_id"])
         if frame is None:
             raise web.HTTPNotFound()
         await self.refresh_frame(frame)
@@ -328,14 +319,7 @@ class FrameApp:
         )
 
     async def update_frame(self, request: web.Request) -> web.Response:
-        frame = next(
-            (
-                item
-                for item in self.storage.list_frames()
-                if item.frame_id == request.match_info["frame_id"]
-            ),
-            None,
-        )
+        frame = self.storage.get_frame(request.match_info["frame_id"])
         if frame is None:
             raise web.HTTPNotFound()
         body = await request.json()
@@ -355,10 +339,6 @@ class FrameApp:
 
     async def delete_frame(self, request: web.Request) -> web.Response:
         frame_id = request.match_info["frame_id"]
-        frame = next(
-            (item for item in self.storage.list_frames() if item.frame_id == frame_id),
-            None,
-        )
         task = self.tasks.pop(frame_id, None)
         if task:
             task.cancel()
@@ -411,6 +391,10 @@ class FrameApp:
             raise web.HTTPNotFound()
         return self.sessions[frame_id]
 
+    @staticmethod
+    def _image_url(frame_id, generation):
+        return f"api/frames/{quote(frame_id, safe='')}/image?generation={generation}"
+
     async def frame_state(self, request):
         session = self._requested_session(request)
         result = session.current
@@ -423,7 +407,9 @@ class FrameApp:
             paused=session.paused,
             status=result.status,
             using_cache=result.using_cache,
-            image_url=f"api/frames/{request.match_info['frame_id']}/image?generation={result.generation}",
+            image_url=self._image_url(
+                request.match_info["frame_id"], result.generation
+            ),
         )
         return web.json_response(state, headers={"Cache-Control": "no-store"})
 
@@ -519,7 +505,19 @@ class FrameApp:
             self.start_frame(frame)
 
     def _store(self, frame):
-        return SnapshotStore(self.cache_dir / f"{frame.frame_id}.json")
+        # Imported IDs may contain path separators. Keep ordinary filenames for
+        # offline upgrades and reserve "~" for IDs that need a safe cache key.
+        key = frame.frame_id
+        if (
+            Path(key).name != key
+            or key.startswith((".", "~"))
+            or "\x00" in key
+            or len(os.fsencode(key)) > 230
+        ):
+            key = "~" + hashlib.sha256(key.encode()).hexdigest()
+        return SnapshotStore(
+            self.cache_dir / f"{key}.json", publish=self._publish_cache
+        )
 
     def _connection_identity(self, frame):
         connection = self.storage.get_connection(frame.connection_id)
@@ -534,22 +532,33 @@ class FrameApp:
             path.stat().st_size for path in self.cache_dir.iterdir() if path.is_file()
         )
 
+    def _publish_cache(self, temporary, destination) -> None:
+        # Serialize publication and eviction across frames; encoding and fsync
+        # already finished in each frame's worker before it reaches this lock.
+        with self._cache_lock:
+            os.replace(temporary, destination)
+            self.enforce_cache_limit()
+
     def enforce_cache_limit(self) -> int:
-        files = sorted(
-            (
-                path
-                for path in self.cache_dir.iterdir()
-                if path.is_file() and not path.name.startswith(".")
-            ),
-            key=lambda path: path.stat().st_mtime,
-        )
-        total = self.cache_size()
-        for path in files:
-            if total <= self.cache_limit_bytes:
-                break
-            size = path.stat().st_size
-            path.unlink(missing_ok=True)
-            total -= size
+        total = 0
+        files = []
+        with os.scandir(self.cache_dir) as entries:
+            for entry in entries:
+                if entry.name.startswith("."):
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+                    files.append((info.st_mtime_ns, entry.path, info.st_size))
+        if total > self.cache_limit_bytes:
+            for _, path, size in sorted(files):
+                Path(path).unlink(missing_ok=True)
+                total -= size
+                if total <= self.cache_limit_bytes:
+                    break
         return total
 
 

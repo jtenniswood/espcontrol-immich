@@ -67,3 +67,22 @@ def test_cache_eviction_leaves_inflight_atomic_write_alone(tmp_path):
     temporary.write_bytes(b"pending")
     app.enforce_cache_limit()
     assert temporary.read_bytes() == b"pending"
+
+
+def test_temporary_writes_do_not_evict_a_completed_slide(tmp_path):
+    app = FrameApp({}, tmp_path)
+    app.cache_limit_bytes = 5
+    saved = app.cache_dir / "saved.json"
+    saved.write_bytes(b"12345")
+    (app.cache_dir / ".saving").write_bytes(b"temporary")
+    assert app.enforce_cache_limit() == 5
+    assert saved.exists()
+
+
+def test_imported_frame_cache_names_are_local_and_distinct(tmp_path):
+    app = FrameApp({}, tmp_path)
+    ids = ["hall", "hall/main", ".private", "~reserved", "long" * 80]
+    paths = [app._store(FrameConfig(key, "Hall")).path for key in ids]
+    assert paths[0].name == "hall.json"
+    assert all(p.parent == app.cache_dir and not p.name.startswith(".") for p in paths)
+    assert len(set(paths)) == len(ids)

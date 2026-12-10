@@ -6,6 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .models import FrameConfig
+from .compatibility import saved_frame
 
 
 class Storage:
@@ -21,10 +22,17 @@ class Storage:
         self.db.commit()
 
     def list_frames(self) -> list[FrameConfig]:
-        rows = self.db.execute("SELECT config FROM frames ORDER BY name").fetchall()
-        from .compatibility import saved_frame
-
+        rows = self.db.execute("SELECT config FROM frames ORDER BY name")
         return [saved_frame(json.loads(row[0])) for row in rows]
+
+    def get_frame(self, frame_id: str) -> FrameConfig | None:
+        row = self.db.execute(
+            "SELECT config FROM frames WHERE id=?", (frame_id,)
+        ).fetchone()
+        return saved_frame(json.loads(row[0])) if row else None
+
+    def frame_names(self) -> list[tuple[str, str]]:
+        return self.db.execute("SELECT id, name FROM frames ORDER BY name").fetchall()
 
     def save_frame(self, frame: FrameConfig) -> None:
         data = asdict(frame)

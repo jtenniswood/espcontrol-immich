@@ -252,3 +252,46 @@ def test_pairing_accepts_mixed_timestamp_formats():
     primary = {"id": "a", "orientation": "portrait", "capture_dt": datetime(2026, 9, 18, 12)}
     other = {"id": "b", "orientation": "portrait", "capture_dt": datetime(2026, 9, 18, 13, tzinfo=timezone.utc)}
     assert companion(primary, [other], 0)["id"] == "b"
+
+
+async def test_each_fullsize_source_is_opened_once():
+    api = ImmichApi("http://immich.test", "key")
+    assets = [
+        {"id": name, "width": 300, "height": 600, "localDateTime": "2026-09-18"}
+        for name in ("a", "b")
+    ]
+    payload = jpeg()
+
+    async def request(method, path, **kwargs):
+        return assets if path.endswith("random") else payload
+
+    api._request = request
+    with patch.object(Image, "open", wraps=Image.open) as opened:
+        result = await api.snapshot({"mode": "pairs_only"}, 1, set())
+    assert result.layout == "side_by_side"
+    assert opened.call_count == 2
+
+
+async def test_pair_eligibility_preserves_local_dates_checksums_and_tie_breaks():
+    api = ImmichApi("http://immich.test", "key")
+    assets = [
+        {"id": name, "checksum": checksum, "localDateTime": captured, "width": 1, "height": 2}
+        for name, checksum, captured in [
+            ("duplicate-1", "same", "2026-01-01"),
+            ("duplicate-2", "same", "2026-01-01"),
+            ("repeated-id", "x", "2026-01-02"),
+            ("repeated-id", "y", "2026-01-02"),
+            ("first", "a", "2026-01-04T02:00:00+02:00"),
+            ("later-id", "b", "2026-01-04T01:00:00+00:00"),
+            ("earlier-id", None, "2026-01-04T01:00:00"),
+            ("different-local-day", "d", "2026-01-03T23:59:59+00:00"),
+        ]
+    ]
+
+    async def request(method, path, **kwargs):
+        return assets if path.endswith("random") else jpeg()
+
+    api._request = request
+    result = await api.snapshot({"mode": "pairs_only", "pair_window_days": 0}, 1, set())
+    assert [p["id"] for p in result.photos] == ["first", "earlier-id"]
+    assert result.matching_assets == 3
