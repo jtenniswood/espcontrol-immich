@@ -14,7 +14,7 @@ from .api import FrameSnapshot, ImmichApi, ImmichApiError
 from .core.cache import SnapshotStore, connection_identity
 from .core.session import FrameSession
 from .core.settings import FrameSettings, SETTING_BY_KEY
-from .const import CONF_PHOTO_FIT, photo_fit
+from .const import CONF_CROSSFADE, CONF_PHOTO_FIT, photo_fit
 
 LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +50,20 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
     def options(self):
         """Read-only compatibility view for host entities and diagnostics."""
         return {**self.entry.data, **self.session.settings.options()}
+
+    @property
+    def crossfade(self) -> bool:
+        return self.entry.data.get(CONF_CROSSFADE, True)
+
+    @callback
+    def async_set_crossfade(self, enabled: bool) -> None:
+        if self.crossfade == enabled:
+            return
+        self.hass.config_entries.async_update_entry(
+            self.entry, data={**self.entry.data, CONF_CROSSFADE: enabled}
+        )
+        # Publish the switch and image attribute without rescheduling the slideshow.
+        self.async_update_listeners()
 
     @property
     def history(self):

@@ -172,3 +172,60 @@ async def test_pairs_only_device_setting_skips_single_cache_and_survives_reload(
         assert snapshot.layout == "side_by_side"
         assert hass.states.get(entity_id).state == "pairs_only"
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
+    entry = frame(hass)
+    second = MockConfigEntry(domain=DOMAIN, title="Kitchen", data=dict(entry.data))
+
+    async def request(_api, method, path, **kwargs):
+        return [asset] if path == "/api/search/random" else jpeg
+
+    registry = er.async_get(hass)
+
+    def entity_id(config_entry, domain, key):
+        return registry.async_get_entity_id(domain, DOMAIN, f"{config_entry.entry_id}_{key}")
+
+    with patch("custom_components.immich_frames.api.ImmichApi._request", request):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        second.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(second.entry_id)
+        await hass.async_block_till_done()
+        switch = entity_id(entry, "switch", "crossfade")
+        image = entity_id(entry, "image", "image")
+        other_image = entity_id(second, "image", "image")
+        assert registry.async_get(switch).entity_category == EntityCategory.CONFIG
+        assert hass.states.get(switch).state == "on"
+        before = hass.states.get(image)
+        assert before.attributes["espcontrol_crossfade"] is True
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        coordinator.paused = True
+        snapshot = coordinator.data
+
+        # Toggling a preference while Configure is open must survive saving that form.
+        manager = hass.config_entries.options
+        form = await manager.async_init(entry.entry_id)
+        for service, expected in (("turn_off", False), ("turn_on", True), ("turn_off", False)):
+            await hass.services.async_call("switch", service, {"entity_id": switch}, blocking=True)
+            await hass.async_block_till_done()
+            state = hass.states.get(image)
+            assert entry.data["crossfade"] is expected
+            assert state.attributes["espcontrol_crossfade"] is expected
+            assert state.state == before.state
+            assert state.attributes["entity_picture"] == before.attributes["entity_picture"]
+            assert hass.states.get(other_image).attributes["espcontrol_crossfade"] is True
+            assert coordinator is hass.data[DOMAIN][entry.entry_id]
+            assert coordinator.paused and coordinator.data is snapshot
+        await manager.async_configure(form["flow_id"], {"source": "All photos"})
+        await hass.async_block_till_done()
+        assert entry.data["crossfade"] is False
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+    with patch("custom_components.immich_frames.api.ImmichApi._request", side_effect=ImmichApiError("Offline")):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.data[DOMAIN][entry.entry_id].data.using_cache
+        assert hass.states.get(switch).state == "off"
+        assert hass.states.get(image).attributes["espcontrol_crossfade"] is False
+        for config_entry in (entry, second):
+            assert await hass.config_entries.async_unload(config_entry.entry_id)

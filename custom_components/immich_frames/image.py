@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 from homeassistant.components.image import ImageEntity
 
+from .const import ATTR_ESPCONTROL_CROSSFADE
 from .coordinator import FrameCoordinator
 from .entity import ImmichFrameEntity
 
@@ -27,19 +28,18 @@ class FrameImage(ImmichFrameEntity, ImageEntity):
         return self.coordinator.data.created_at if self.coordinator.data else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, str]:
-        """Link to the original photos from the displayed snapshot."""
+    def extra_state_attributes(self) -> dict[str, str | bool]:
+        """Expose the panel preference alongside links to the displayed photos."""
+        attributes: dict[str, str | bool] = {ATTR_ESPCONTROL_CROSSFADE: self.coordinator.crossfade}
         snapshot = self.coordinator.data
-        if snapshot is None:
-            return {}
-        base_url = self.coordinator.api.base_url
-        return {
-            key: f"{base_url}/photos/{quote(photo['id'], safe='')}"
+        if snapshot is not None:
+            base_url = self.coordinator.api.base_url
             for key, photo in zip(
                 ("open_in_immich", "open_second_photo_in_immich"), snapshot.photos
-            )
-            if photo.get("id")
-        }
+            ):
+                if photo.get("id"):
+                    attributes[key] = f"{base_url}/photos/{quote(photo['id'], safe='')}"
+        return attributes
 
     @property
     def entity_picture(self) -> str | None:

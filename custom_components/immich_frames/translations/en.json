@@ -87,6 +87,11 @@
     }
   },
   "entity": {
+    "switch": {
+      "crossfade": {
+        "name": "Crossfade"
+      }
+    },
     "image": {
       "image": {
         "name": "Image",

@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.helpers.entity import EntityCategory
 
-from .const import DOMAIN
+from .const import CONF_CROSSFADE, DOMAIN
 from .entity import ImmichFrameEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([SlideshowSwitch(coordinator)])
+    async_add_entities([SlideshowSwitch(coordinator), CrossfadeSwitch(coordinator)])
 
 
 class SlideshowSwitch(ImmichFrameEntity, SwitchEntity):
@@ -28,3 +29,21 @@ class SlideshowSwitch(ImmichFrameEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs) -> None:
         self.coordinator.paused = True
         self.async_write_ha_state()
+
+
+class CrossfadeSwitch(ImmichFrameEntity, SwitchEntity):
+    _attr_translation_key = CONF_CROSSFADE
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, CONF_CROSSFADE)
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.crossfade
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.coordinator.async_set_crossfade(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.coordinator.async_set_crossfade(False)
