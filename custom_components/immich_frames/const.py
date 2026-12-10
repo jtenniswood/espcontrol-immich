@@ -4,5 +4,9 @@ from .core.settings import *  # noqa: F403
 
 CONF_CROSSFADE = "crossfade"
 ATTR_ESPCONTROL_CROSSFADE = "espcontrol_crossfade"
+CONF_CROSSFADE_SPEED = "crossfade_speed"
+ATTR_ESPCONTROL_CROSSFADE_SPEED = "espcontrol_crossfade_speed"
+CROSSFADE_SPEEDS = ("slow", "medium", "fast")
+DEFAULT_CROSSFADE_SPEED = "medium"
 
 PLATFORMS = [Platform.IMAGE, Platform.SENSOR, Platform.SWITCH, Platform.BUTTON, Platform.NUMBER, Platform.SELECT]

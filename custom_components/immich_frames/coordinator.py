@@ -14,7 +14,7 @@ from .api import FrameSnapshot, ImmichApi, ImmichApiError
 from .core.cache import SnapshotStore, connection_identity
 from .core.session import FrameSession
 from .core.settings import FrameSettings, SETTING_BY_KEY
-from .const import CONF_CROSSFADE, CONF_PHOTO_FIT, photo_fit
+from .const import CONF_CROSSFADE, CONF_CROSSFADE_SPEED, CONF_PHOTO_FIT, DEFAULT_CROSSFADE_SPEED, photo_fit
 
 LOGGER = logging.getLogger(__name__)
 
@@ -55,15 +55,9 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
     def crossfade(self) -> bool:
         return self.entry.data.get(CONF_CROSSFADE, True)
 
-    @callback
-    def async_set_crossfade(self, enabled: bool) -> None:
-        if self.crossfade == enabled:
-            return
-        self.hass.config_entries.async_update_entry(
-            self.entry, data={**self.entry.data, CONF_CROSSFADE: enabled}
-        )
-        # Publish the switch and image attribute without rescheduling the slideshow.
-        self.async_update_listeners()
+    @property
+    def crossfade_speed(self) -> str:
+        return self.entry.data.get(CONF_CROSSFADE_SPEED, DEFAULT_CROSSFADE_SPEED)
 
     @property
     def history(self):
@@ -105,14 +99,19 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
 
     @callback
     def async_update_settings(self, changes: dict[str, Any]) -> None:
+        if all(self.entry.data.get(key) == value for key, value in changes.items()):
+            return
+        if changes.keys() <= {CONF_CROSSFADE, CONF_CROSSFADE_SPEED}:
+            self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, **changes})
+            # The panel reads these attributes without fetching a new photo.
+            self.async_update_listeners()
+            return
         data = {
             **self.entry.data,
             CONF_PHOTO_FIT: photo_fit(self.entry.data),
             **changes,
         }
         settings = FrameSettings.from_options(data)
-        if all(self.entry.data.get(key) == value for key, value in changes.items()):
-            return
         timer_only = all(
             key in SETTING_BY_KEY and SETTING_BY_KEY[key].effect == "timer"
             for key in changes

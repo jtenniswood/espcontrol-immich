@@ -43,7 +43,7 @@ class CrossfadeSwitch(ImmichFrameEntity, SwitchEntity):
         return self.coordinator.crossfade
 
     async def async_turn_on(self, **kwargs) -> None:
-        self.coordinator.async_set_crossfade(True)
+        self.coordinator.async_update_settings({CONF_CROSSFADE: True})
 
     async def async_turn_off(self, **kwargs) -> None:
-        self.coordinator.async_set_crossfade(False)
+        self.coordinator.async_update_settings({CONF_CROSSFADE: False})

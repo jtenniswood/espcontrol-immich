@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 from homeassistant.components.image import ImageEntity
 
-from .const import ATTR_ESPCONTROL_CROSSFADE
+from .const import ATTR_ESPCONTROL_CROSSFADE, ATTR_ESPCONTROL_CROSSFADE_SPEED
 from .coordinator import FrameCoordinator
 from .entity import ImmichFrameEntity
 
@@ -30,7 +30,10 @@ class FrameImage(ImmichFrameEntity, ImageEntity):
     @property
     def extra_state_attributes(self) -> dict[str, str | bool]:
         """Expose the panel preference alongside links to the displayed photos."""
-        attributes: dict[str, str | bool] = {ATTR_ESPCONTROL_CROSSFADE: self.coordinator.crossfade}
+        attributes: dict[str, str | bool] = {
+            ATTR_ESPCONTROL_CROSSFADE: self.coordinator.crossfade,
+            ATTR_ESPCONTROL_CROSSFADE_SPEED: self.coordinator.crossfade_speed,
+        }
         snapshot = self.coordinator.data
         if snapshot is not None:
             base_url = self.coordinator.api.base_url

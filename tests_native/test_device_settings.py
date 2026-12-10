@@ -192,11 +192,16 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
         assert await hass.config_entries.async_setup(second.entry_id)
         await hass.async_block_till_done()
         switch = entity_id(entry, "switch", "crossfade")
+        speed = entity_id(entry, "select", "crossfade_speed")
         image = entity_id(entry, "image", "image")
         other_image = entity_id(second, "image", "image")
         assert registry.async_get(switch).entity_category == EntityCategory.CONFIG
         assert hass.states.get(switch).state == "on"
+        assert registry.async_get(speed).entity_category == EntityCategory.CONFIG
+        assert hass.states.get(speed).attributes["options"] == ["slow", "medium", "fast"]
+        assert hass.states.get(speed).state == "medium"
         before = hass.states.get(image)
+        assert before.attributes["espcontrol_crossfade_speed"] == "medium"
         assert before.attributes["espcontrol_crossfade"] is True
         coordinator = hass.data[DOMAIN][entry.entry_id]
         coordinator.paused = True
@@ -205,10 +210,19 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
         # Toggling a preference while Configure is open must survive saving that form.
         manager = hass.config_entries.options
         form = await manager.async_init(entry.entry_id)
-        for service, expected in (("turn_off", False), ("turn_on", True), ("turn_off", False)):
+        for service, expected, selected in (
+            ("turn_off", False, "fast"), ("turn_on", True, "medium"), ("turn_off", False, "slow"),
+        ):
+            await hass.services.async_call("select", "select_option", {
+                "entity_id": speed, "option": selected,
+            }, blocking=True)
             await hass.services.async_call("switch", service, {"entity_id": switch}, blocking=True)
             await hass.async_block_till_done()
             state = hass.states.get(image)
+            assert hass.states.get(speed).state == selected
+            assert entry.data["crossfade_speed"] == selected
+            assert state.attributes["espcontrol_crossfade_speed"] == selected
+            assert hass.states.get(other_image).attributes["espcontrol_crossfade_speed"] == "medium"
             assert entry.data["crossfade"] is expected
             assert state.attributes["espcontrol_crossfade"] is expected
             assert state.state == before.state
@@ -226,6 +240,8 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
         await hass.async_block_till_done()
         assert hass.data[DOMAIN][entry.entry_id].data.using_cache
         assert hass.states.get(switch).state == "off"
+        assert hass.states.get(speed).state == "slow"
+        assert hass.states.get(image).attributes["espcontrol_crossfade_speed"] == "slow"
         assert hass.states.get(image).attributes["espcontrol_crossfade"] is False
         for config_entry in (entry, second):
             assert await hass.config_entries.async_unload(config_entry.entry_id)
