@@ -2,6 +2,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 import aiohttp
 from PIL import Image
@@ -125,7 +126,7 @@ class ImmichApi:
             return value.lstrip("v")
         raise ImmichApiError("Immich returned an invalid server version response")
 
-    async def validate_connection(self) -> None:
+    async def validate_connection(self) -> str:
         version = await self.version()
         major, minor = (int(part) for part in version.split(".")[:2])
         if (major, minor) < (3, 2):
@@ -139,6 +140,7 @@ class ImmichApi:
             },
             size=1,
         )
+        return version
 
     async def search(
         self,
@@ -230,17 +232,26 @@ class ImmichApi:
             "GET", f"/api/assets/{asset_id}/thumbnail", params={"size": size}
         )
 
-    async def photo_image(self, asset_id: str) -> bytes:
-        """Prefer the full-resolution source in every layout, with preview fallback."""
+    async def photo_image(
+        self, asset_id: str, *, prepare: Callable[[bytes], Image.Image] | None = None
+    ) -> bytes | Image.Image:
+        """Process the full-size photo off-thread, falling back if decoding fails.
+
+        Byte consumers keep the original payload. Playback supplies a tile
+        renderer so a successful decode also produces the display-sized image.
+        """
         try:
             # Immich serves originals for web-compatible formats and converted
             # full-size images for formats such as HEIC when available.
             fullsize = await self.thumbnail(asset_id, size="fullsize")
-            await asyncio.get_running_loop().run_in_executor(None, image_size, fullsize)
+            if prepare is not None:
+                return await asyncio.to_thread(prepare, fullsize)
+            await asyncio.to_thread(image_size, fullsize)
             return fullsize
         except (ImmichApiError, OSError, ValueError, Image.DecompressionBombError):
             LOGGER.debug("Full-size photo unavailable; using the preview")
-        return await self.thumbnail(asset_id)
+        preview = await self.thumbnail(asset_id)
+        return preview if prepare is None else await asyncio.to_thread(prepare, preview)
 
     async def capabilities(self) -> dict[str, Any]:
         version = await self.version()

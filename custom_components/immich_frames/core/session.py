@@ -48,7 +48,8 @@ class FrameSession:
         self._lock = asyncio.Lock()
         self._closed = False
 
-    def configure(self, settings: FrameSettings, connection: str) -> None:
+    def configure(self, settings: FrameSettings, connection: str) -> bool:
+        """Apply settings and report whether they invalidated the current slide."""
         today = self.clock().astimezone().date()
         changed = signature(settings, connection, today=today) != signature(
             self.settings, self.connection, today=today
@@ -60,6 +61,7 @@ class FrameSession:
             self.history = SlideHistory()
             self.paused = False
             self.last_error = None
+        return changed
 
     def invalidate(self) -> None:
         """Retire in-flight work before a host reload/unload."""

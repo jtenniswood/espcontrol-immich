@@ -1,11 +1,14 @@
 from __future__ import annotations
 import asyncio
 import calendar
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 from typing import Any
+from PIL import Image
 from .settings import FrameSettings, TIME_RANGE_MONTHS, CONF_ALBUM_IDS, CONF_ALBUM_ID
 from .models import FrameSnapshot
-from .rendering import render
+from .rendering import encode_tiles, render_tile, tile_sizes
 from .filtering import safe_filter
 from .errors import ImmichApiError, NoMatchingPhotos
 
@@ -75,6 +78,20 @@ def _datetime(value: str | None) -> datetime | None:
         return None
 
 
+async def _memory_ids(client, anchor: date, window_days: int) -> list[str]:
+    """Keep the first 1000 distinct IDs in Immich's day and album order."""
+    ids: dict[str, None] = {}
+    for offset in range(-window_days, window_days + 1):
+        memories = await client.memories((anchor + timedelta(days=offset)).isoformat())
+        for memory in memories:
+            for asset in memory.get("assets", []):
+                if asset_id := asset.get("id"):
+                    ids[asset_id] = None
+                    if len(ids) == 1000:
+                        return list(ids)
+    return list(ids)
+
+
 async def select_candidates(
     client, options: FrameSettings, *, now=None, today=None, size=200
 ):
@@ -110,24 +127,10 @@ async def select_candidates(
             reference_asset_id=options.smart_reference_asset_id,
         )
     elif source == "memories":
-        anchor = today or date.today()
-        assets: list[dict[str, Any]] = []
-        for offset in range(
-            -options.memory_window_days,
-            options.memory_window_days + 1,
-        ):
-            assets.extend(
-                await client.memories((anchor + timedelta(days=offset)).isoformat())
-            )
-        ids = list(
-            dict.fromkeys(
-                asset.get("id")
-                for memory in assets
-                for asset in memory.get("assets", [])
-                if asset.get("id")
-            )
+        ids = await _memory_ids(
+            client, today or date.today(), options.memory_window_days
         )
-        memory_filter = _with_memory_ids(filter_value, ids[:1000])
+        memory_filter = _with_memory_ids(filter_value, ids)
         candidates = (
             await client.search(memory_filter, **search_options)
             if memory_filter
@@ -142,11 +145,8 @@ async def select_candidates(
             filter_value, random=random_order, **search_options
         )
     orientation = options.orientation
-    candidates = [
-        item
-        for item in candidates
-        if orientation == "any" or item["orientation"] == orientation
-    ]
+    if orientation != "any":
+        candidates = [item for item in candidates if item["orientation"] == orientation]
     return candidates
 
 
@@ -163,16 +163,7 @@ async def snapshot(
     if options.mode == "pairs_only":
         # This setting controls portraits; landscapes and squares still
         # follow the independent orientation filter.
-        candidates = [
-            item
-            for item in candidates
-            if item["orientation"] != "portrait"
-            or companion(
-                item,
-                [other for other in candidates if other["id"] != item["id"]],
-                options.pair_window_days,
-            )
-        ]
+        candidates = _pairable_candidates(candidates, options.pair_window_days)
     if not candidates:
         raise NoMatchingPhotos("No photos match this frame")
     primary = next(
@@ -180,28 +171,24 @@ async def snapshot(
     )
     photos = [primary]
     if options.mode in ("pairs", "pairs_only"):
-        partner = companion(
-            primary,
-            [item for item in candidates if item["id"] != primary["id"]],
-            options.pair_window_days,
-        )
+        partner = companion(primary, candidates, options.pair_window_days)
         if partner:
             photos.append(partner)
     try:
-        shape = options.screen_shape
         fit = options.fit_for(photos)
-        image_data = await asyncio.gather(
-            *(client.photo_image(item["id"]) for item in photos)
+        sizes = tile_sizes(options.output_size, paired=len(photos) == 2)
+        tiles = await asyncio.gather(
+            *(
+                client.photo_image(
+                    item["id"], prepare=partial(render_tile, size=size, fit=fit)
+                )
+                for item, size in zip(photos, sizes)
+            )
         )
-        output, layout = await asyncio.get_running_loop().run_in_executor(
-            None,
-            render,
-            photos,
-            image_data,
-            shape,
-            fit,
+        output, layout = await asyncio.to_thread(
+            encode_tiles, tiles, options.output_size
         )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise ImmichApiError("Could not decode the photo from Immich") from exc
     return FrameSnapshot(
         output,
@@ -213,6 +200,36 @@ async def snapshot(
     )
 
 
+def _different_photo(primary, other):
+    return primary["id"] != other["id"] and (
+        not primary.get("checksum") or primary["checksum"] != other.get("checksum")
+    )
+
+
+def _pairable_candidates(candidates, window_days):
+    """Test existence within local capture dates; rank only the selected pair."""
+    by_day = defaultdict(list)
+    for item in candidates:
+        if item["orientation"] == "portrait" and (capture := item.get("capture_dt")):
+            by_day[capture.toordinal()].append(item)
+
+    def has_partner(item):
+        if not (capture := item.get("capture_dt")):
+            return False
+        day = capture.toordinal()
+        return any(
+            _different_photo(item, other)
+            for nearby in range(day - window_days, day + window_days + 1)
+            for other in by_day.get(nearby, ())
+        )
+
+    return [
+        item
+        for item in candidates
+        if item["orientation"] != "portrait" or has_partner(item)
+    ]
+
+
 def companion(
     primary: dict[str, Any],
     candidates: list[dict[str, Any]],
@@ -222,25 +239,19 @@ def companion(
     capture = primary.get("capture_dt")
     if not capture or primary.get("orientation") != orientation:
         return None
-    eligible = [
+    capture_utc = _utc(capture)
+    eligible = (
         item
         for item in candidates
-        if item["id"] != primary["id"]
-        and (not primary.get("checksum") or item.get("checksum") != primary["checksum"])
+        if _different_photo(primary, item)
         and item.get("orientation") == orientation
         and item.get("capture_dt")
         and abs((item["capture_dt"].date() - capture.date()).days) <= window_days
-    ]
-    return (
-        min(
-            eligible,
-            key=lambda item: (
-                abs((_utc(item["capture_dt"]) - _utc(capture)).total_seconds()),
-                item["id"],
-            ),
-        )
-        if eligible
-        else None
+    )
+    return min(
+        eligible,
+        key=lambda item: (abs(_utc(item["capture_dt"]) - capture_utc), item["id"]),
+        default=None,
     )
 
 

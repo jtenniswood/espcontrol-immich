@@ -105,3 +105,23 @@ async def test_multiple_albums_are_searched_together() -> None:
 async def test_empty_multiple_selection_does_not_use_legacy_album() -> None:
     frame = FrameConfig("f", "Albums", source="album", album_ids=[], album_id="old")
     assert await select_candidates(None, frame) == []
+
+
+async def test_memories_stop_after_first_thousand_distinct_assets():
+    from unittest.mock import AsyncMock, Mock
+
+    assets = [{"id": str(n)} for n in range(999)]
+    client = Mock(
+        memories=AsyncMock(side_effect=[
+            [{"assets": assets + assets}],
+            [{"assets": [{"id": "0"}, {"id": "999"}, {"id": "unused"}]}],
+        ]),
+        search=AsyncMock(return_value=[]),
+    )
+    frame = FrameConfig("f", "Memories", source="memories", memory_window_days=7)
+    assert await select_candidates(client, frame, today="2026-09-17") == []
+    assert [call.kwargs["for_date"] for call in client.memories.await_args_list] == [
+        "2026-09-10", "2026-09-11",
+    ]
+    branches = client.search.await_args.args[0]["or"]
+    assert [branch["id"]["eq"] for branch in branches] == [str(n) for n in range(1000)]

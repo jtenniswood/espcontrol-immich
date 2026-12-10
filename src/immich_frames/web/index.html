@@ -44,33 +44,73 @@ async function loadAlbums(){
     filterAlbums();
   }catch(error){if(request===albumRequest) albumStatus.textContent=error.message;}
 }
+function createFrameSection(frameId){
+  const section=document.createElement('section');
+  section.dataset.frameId=frameId;
+  const heading=document.createElement('h2');
+  const photo=document.createElement('img');
+  photo.style.maxWidth='100%';photo.style.maxHeight='400px';
+  const detail=document.createElement('p');
+  const controls=document.createElement('div');
+  for(const [command,label] of [['previous','Previous'],['pause','Pause'],['next','Next']]){
+    const button=document.createElement('button');
+    button.dataset.command=command;button.textContent=label;
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        const result=await fetch(`api/frames/${encodeURIComponent(frameId)}/commands/${button.dataset.command}`,{method:'POST'});
+        if(!result.ok) throw new Error(await result.text());
+        await loadFrames();
+      }catch(error){alert(error.message);}finally{button.disabled=false;}
+    };
+    controls.append(button);
+  }
+  section.append(heading,photo,detail,controls);
+  return section;
+}
+function updateFrameSection(section,frame){
+  const [heading,photo,detail,controls]=section.children;
+  const state=frame.preview;
+  heading.textContent=frame.name;
+  photo.hidden=controls.hidden=!state;
+  if(!state){
+    photo.removeAttribute('src');
+    detail.textContent='Waiting for a photo. Check your Immich connection if this continues.';
+    return;
+  }
+  photo.alt=frame.name;
+  if(photo.getAttribute('src')!==state.image_url || photo.dataset.createdAt!==state.created_at || (photo.complete && !photo.naturalWidth)){
+    photo.src=state.image_url;
+    photo.dataset.createdAt=state.created_at;
+  }
+  detail.textContent=[state.paused?'Paused':'Playing',state.using_cache?'Showing a saved photo':'',state.taken_at,...state.people].filter(Boolean).join(' · ');
+  const toggle=controls.children[1];
+  toggle.dataset.command=state.paused?'resume':'pause';
+  toggle.textContent=state.paused?'Resume':'Pause';
+}
 let loadingFrames=false;
+let reloadRequested=false;
 async function loadFrames(){
-  if(loadingFrames) return;
+  if(loadingFrames){reloadRequested=true;return;}
   loadingFrames=true;
   try{
-    const response=await fetch('api/frames');
+    const response=await fetch('api/frames?view=dashboard');
     if(!response.ok) throw new Error('Could not load frames.');
     const frames=await response.json();
-    const sections=await Promise.all(frames.map(async frame=>{
-      const section=document.createElement('section');
-      const heading=document.createElement('h2');heading.textContent=frame.name;section.append(heading);
-      const response=await fetch(`api/frames/${encodeURIComponent(frame.frame_id)}/state`);
-      if(!response.ok){const status=document.createElement('p');status.textContent='Waiting for a photo. Check your Immich connection if this continues.';section.append(status);return section;}
-      const state=await response.json();
-      const photo=document.createElement('img');photo.src=state.image_url;photo.alt=frame.name;photo.style.maxWidth='100%';photo.style.maxHeight='400px';section.append(photo);
-      const detail=document.createElement('p');
-      detail.textContent=[state.paused?'Paused':'Playing',state.using_cache?'Showing a saved photo':'',state.primary.taken_at,...state.primary.people].filter(Boolean).join(' · ');section.append(detail);
-      for(const [command,label] of [['previous','Previous'],[state.paused?'resume':'pause',state.paused?'Resume':'Pause'],['next','Next']]){
-        const button=document.createElement('button');button.textContent=label;
-        button.onclick=async()=>{button.disabled=true;try{const result=await fetch(`api/frames/${encodeURIComponent(frame.frame_id)}/commands/${command}`,{method:'POST'});if(!result.ok) throw new Error(await result.text());await loadFrames();}catch(error){alert(error.message);}finally{button.disabled=false;}};
-        section.append(button);
-      }
-      return section;
-    }));
-    out.replaceChildren(...sections);
+    const existing=new Map(Array.from(out.children,section=>[section.dataset.frameId,section]));
+    if(!out.children.length) out.textContent='';
+    frames.forEach((frame,index)=>{
+      const section=existing.get(frame.frame_id) || createFrameSection(frame.frame_id);
+      existing.delete(frame.frame_id);
+      updateFrameSection(section,frame);
+      if(out.children[index]!==section) out.insertBefore(section,out.children[index] || null);
+    });
+    for(const section of existing.values()) section.remove();
   }catch(error){out.textContent=error.message;}
-  finally{loadingFrames=false;}
+  finally{
+    loadingFrames=false;
+    if(reloadRequested){reloadRequested=false;loadFrames();}
+  }
 }
 async function load(){
   await loadFrames();

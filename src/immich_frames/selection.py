@@ -18,8 +18,8 @@ class ClientAdapter:
     async def memories(self, for_date, **kwargs):
         return await self.client.memories(for_date=for_date, **kwargs)
 
-    async def photo_image(self, asset_id):
-        return await self.client.photo_image(asset_id)
+    async def photo_image(self, asset_id, **kwargs):
+        return await self.client.photo_image(asset_id, **kwargs)
 
 
 async def select_candidates(client, frame, today=None, size=100):

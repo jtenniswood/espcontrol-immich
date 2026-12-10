@@ -45,8 +45,9 @@ def connection_identity(url: str, api_key: str) -> str:
 
 
 class SnapshotStore:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, publish=None):
         self.path = path
+        self._publish = publish
 
     def write(
         self,
@@ -92,7 +93,7 @@ class SnapshotStore:
                 json.dump(state, stream, separators=(",", ":"))
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(name, self.path)
+            (self._publish or os.replace)(name, self.path)
         finally:
             if name is not None:
                 Path(name).unlink(missing_ok=True)
