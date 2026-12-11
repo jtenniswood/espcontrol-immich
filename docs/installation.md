@@ -1,6 +1,6 @@
 # Installation
 
-Use the Home Assistant integration for native frame devices, dashboards and automations. It runs within Home Assistant and does not need MQTT or a separate container. You need an **Immich 3.2 or later** server reachable from Home Assistant, plus a read-only API key.
+Use the Home Assistant integration for native frame devices, dashboards and automations. It runs within Home Assistant and does not need MQTT or a separate container. Use **Home Assistant 2024.12 or later** and an **Immich 3.2 or later** server reachable from Home Assistant, plus a read-only API key.
 
 For the separate browser/API experience, follow the [optional add-on guide](container.md).
 
