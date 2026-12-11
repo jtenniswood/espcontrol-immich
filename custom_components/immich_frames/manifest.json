@@ -1,6 +1,7 @@
 {
   "domain": "immich_frames",
   "name": "EspControl Immich Companion",
+  "categories": ["productivity_information.documents_photos"],
   "codeowners": ["@jtenniswood"],
   "config_flow": true,
   "documentation": "https://github.com/jtenniswood/espcontrol-immich",

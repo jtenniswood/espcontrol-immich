@@ -11,11 +11,11 @@ The integration supports HACS custom-repository installation. Inclusion in the d
 - Ship exactly one integration under `custom_components/immich_frames`, including all its runtime files and the local `brand/icon.png` asset.
 - Keep the supplied EspControl icon exports current; see [branding](branding/README.md) for regeneration, Home Assistant version support, and the HACS dashboard icon limitation.
 - Maintain the required fields in `custom_components/immich_frames/manifest.json`, including the version, owner, documentation, and issue tracker.
-- Keep `hacs.json` at the repository root. HACS installs the `immich_frames.zip` asset attached to each release. The ZIP contains `manifest.json` at its root.
+- Keep `hacs.json` at the repository root. HACS installs the `immich_frames.zip` asset attached to each release. The ZIP contains `manifest.json` at its root. HACS offers release versions for installation because the default branch has no release ZIP.
 
 ## Validation and release
 
-1. Open a pull request and check **HACS**, **Hassfest**, and the existing test suites. The HACS workflow deliberately has no ignored checks. It runs on pushes, pull requests, published releases, and manual dispatches; it has no scheduled trigger. For the initial licence addition, HACS may continue to report a missing licence until GitHub detects it on the default branch; inspect the individual check results and rerun after merge.
+1. Open a pull request and check **HACS**, **Hassfest**, and the existing test suites. Hassfest also fails on brand image warnings, matching the default-list check. The HACS workflow deliberately has no ignored checks. It runs on pushes, pull requests, published releases, and manual dispatches; it has no scheduled trigger. For the initial licence addition, HACS may continue to report a missing licence until GitHub detects it on the default branch; inspect the individual check results and rerun after merge.
 2. Test installation through HACS on a Home Assistant instance, restart, and add a frame using an Immich server. Confirm that its image and controls work. Automated tests use mocked Immich responses and do not replace this installation check.
 3. Merge the reviewed changes into `main`. **Immich Frames CI** takes the major and minor version from the integration manifest and uses its workflow run number as the patch. For example, run 315 on the `0.2` series packages `0.2.315` and tags the merge commit `v0.2.315`. Pull requests also build and test a ZIP. Only pushes to `main` publish automatically.
 4. Check that the run published both renderer architectures and that the GitHub release contains `immich_frames.zip` and both container provenance files. Rerun failed jobs to retry the same release number.
