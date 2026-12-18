@@ -53,6 +53,7 @@ async def test_device_settings_change_photos_fit_and_pairing_then_restore(hass, 
         expected = {
             ("select", "photo_fit"): "Photo fit", ("select", "mode"): "Portrait images",
             ("select", "orientation"): "Photo orientation", ("number", "pair_window_days"): "Portrait image window",
+            ("switch", "pair_any_time"): "Pair portraits at any time",
         }
         assert registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_pairs_only") is None
         entity_ids = {item.entity_id for item in er.async_entries_for_config_entry(registry, entry.entry_id)}
@@ -75,6 +76,14 @@ async def test_device_settings_change_photos_fit_and_pairing_then_restore(hass, 
         assert Image.open(BytesIO(hass.data[DOMAIN][entry.entry_id].data.image)).getpixel((0, 400))[2] > 240
         await set_value(hass, entry, "select", "mode", "pairs")
         assert hass.data[DOMAIN][entry.entry_id].data.layout == "single"
+        any_time = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_pair_any_time")
+        assert hass.states.get(any_time).state == "off"
+        await set_value(hass, entry, "switch", "pair_any_time", True)
+        assert hass.states.get(any_time).state == "on"
+        assert hass.data[DOMAIN][entry.entry_id].data.layout == "side_by_side"
+        await set_value(hass, entry, "switch", "pair_any_time", False)
+        assert hass.states.get(any_time).state == "off"
+        assert hass.data[DOMAIN][entry.entry_id].data.layout == "single"
         await set_value(hass, entry, "number", "pair_window_days", 3)
         assert hass.data[DOMAIN][entry.entry_id].data.layout == "side_by_side"
         # Landscape photos still appear on their own in pair mode.
@@ -89,6 +98,7 @@ async def test_device_settings_change_photos_fit_and_pairing_then_restore(hass, 
         assert entry.data["photo_fit"] == "crop"
         assert entry.data["orientation"] == "portrait"
         assert {item.entity_id for item in er.async_entries_for_config_entry(registry, entry.entry_id)} == entity_ids
+        await set_value(hass, entry, "switch", "pair_any_time", True)
 
         # Editing a source must keep every preference chosen on the device page.
         before = dict(entry.data)
@@ -103,6 +113,7 @@ async def test_device_settings_change_photos_fit_and_pairing_then_restore(hass, 
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         assert hass.data[DOMAIN][entry.entry_id].data.using_cache
+        assert hass.states.get(any_time).state == "on"
         assert hass.data[DOMAIN][entry.entry_id].data.layout == "side_by_side"
         assert await hass.config_entries.async_unload(entry.entry_id)
 

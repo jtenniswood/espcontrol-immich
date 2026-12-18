@@ -31,8 +31,9 @@ Use **Configuration** on the device page. Changes save immediately.
 | **Photo time range** | Shows All time, the last **1, 3 or 6 months**, or **1, 2, 3, 4, 5 or 10 years**. Applies to every source and both photos in a pair; rolling date ranges use UTC. |
 | **Portrait images** | Shows individual portraits, a mix of individual and paired portraits, or paired portraits only. |
 | **Portrait image window** | Allows **0–7 days** between the capture dates of paired portraits. Default **2**; **0** means the same date. |
+| **Pair portraits at any time** | Allows portraits from any dates to pair, including photos without a capture date. Off by default. Turn it off to use the saved **Portrait image window**. |
 
-Pairs appear side by side with a thin divider and the selected fit applied to each photo. In mixed pairing mode, an unmatched portrait is always shown in full with a matching background. Paired-only mode skips portraits without a dated partner, but still allows landscapes and squares when your orientation setting permits them. For a slideshow made entirely of portrait pairs, combine **Paired portrait photos only** with **Portrait photos only**.
+Pairs appear side by side with a thin divider and the selected fit applied to each photo. Both photos must match the frame's source, filters and **Photo time range**. In mixed pairing mode, an unmatched portrait is shown in full with a matching background. Paired-only mode skips unmatched portraits and includes landscapes and squares when your orientation setting permits them. For a slideshow made entirely of portrait pairs, combine **Paired portrait photos only** with **Portrait photos only**.
 
 New frames default to landscape output, Show full image, mixed orientations, individual photos and All time. Display or source changes reload the frame, restart playback and clear Previous history. Timer changes keep the current image and history.
 

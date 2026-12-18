@@ -28,6 +28,8 @@ def outputs():
             }
         elif spec.key == "pair_window_days":
             strings["entity"]["number"][spec.key] = {"name": spec.label}
+        elif isinstance(spec.default, bool):
+            strings["entity"]["switch"][spec.key] = {"name": spec.label}
     encoded = json.dumps(strings, indent=2, ensure_ascii=False) + "\n"
     yield component / "strings.json", encoded
     yield component / "translations/en.json", encoded
@@ -40,11 +42,12 @@ def outputs():
         "|---|---|---|---|",
     ]
     for spec in SETTINGS:
-        values = (
-            "; ".join(f"`{value}` — {label}" for value, label in spec.choices)
-            if spec.choices
-            else f"{spec.minimum}–{spec.maximum}"
-        )
+        if spec.choices:
+            values = "; ".join(f"`{value}` — {label}" for value, label in spec.choices)
+        elif isinstance(spec.default, bool):
+            values = "`true`, `false`"
+        else:
+            values = f"{spec.minimum}–{spec.maximum}"
         rows.append(f"| {spec.label} | {values} | `{spec.default}` | {spec.effect} |")
     rows += [
         "",

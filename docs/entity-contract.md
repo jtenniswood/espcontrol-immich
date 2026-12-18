@@ -16,6 +16,7 @@ Each configured frame is one native Home Assistant device. Entity IDs are genera
 | Photo time range | Select (Configuration) | All time, or the last 1, 3 or 6 months; 1, 2, 3, 4, 5 or 10 years |
 | Photo orientation | Select (Configuration) | Mixed, portrait or landscape photos; legacy square-only values are retained |
 | Portrait image window | Number (Configuration) | 0–7 days between paired portraits; default 2 days; 0 means the same date |
+| Pair portraits at any time | Switch (Configuration) | Allow portrait pairs from any dates within the frame's photo selection. Off by default. |
 | Slideshow Timer | Number (Controls) | 10–86,400 seconds |
 | Next, Previous, Clear cache | Buttons | Manual frame controls |
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .models import FrameSnapshot
 from .rendering import image_size
-from .settings import FrameSettings
+from .settings import CONF_PAIR_ANY_TIME, FrameSettings
 
 CACHE_VERSION = 2
 RENDER_VERSION = 1
@@ -21,6 +21,8 @@ RENDER_VERSION = 1
 def signature(options: dict, connection: str, *, today: date | None = None) -> str:
     settings = FrameSettings.from_options(options).options()
     settings.pop("interval")  # Timer edits do not change the rendered photo.
+    if not settings[CONF_PAIR_ANY_TIME]:
+        settings.pop(CONF_PAIR_ANY_TIME)  # Preserve signatures from before the switch.
     if settings["source"] != "album":
         settings.pop("album_ids")
     else:

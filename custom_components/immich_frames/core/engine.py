@@ -160,10 +160,11 @@ async def snapshot(
     today=None,
 ) -> FrameSnapshot:
     candidates = await select_candidates(client, options, now=now, today=today)
+    window_days = None if options.pair_any_time else options.pair_window_days
     if options.mode == "pairs_only":
         # This setting controls portraits; landscapes and squares still
         # follow the independent orientation filter.
-        candidates = _pairable_candidates(candidates, options.pair_window_days)
+        candidates = _pairable_candidates(candidates, window_days)
     if not candidates:
         raise NoMatchingPhotos("No photos match this frame")
     primary = next(
@@ -171,7 +172,7 @@ async def snapshot(
     )
     photos = [primary]
     if options.mode in ("pairs", "pairs_only"):
-        partner = companion(primary, candidates, options.pair_window_days)
+        partner = companion(primary, candidates, window_days)
         if partner:
             photos.append(partner)
     try:
@@ -206,14 +207,20 @@ def _different_photo(primary, other):
     )
 
 
-def _pairable_candidates(candidates, window_days):
-    """Test existence within local capture dates; rank only the selected pair."""
+def _pairable_candidates(candidates, window_days: int | None):
+    """Find portraits with a partner, grouping by local day for bounded pairing."""
     by_day = defaultdict(list)
     for item in candidates:
-        if item["orientation"] == "portrait" and (capture := item.get("capture_dt")):
+        if item["orientation"] != "portrait":
+            continue
+        if window_days is None:
+            by_day[None].append(item)
+        elif capture := item.get("capture_dt"):
             by_day[capture.toordinal()].append(item)
 
     def has_partner(item):
+        if window_days is None:
+            return any(_different_photo(item, other) for other in by_day[None])
         if not (capture := item.get("capture_dt")):
             return False
         day = capture.toordinal()
@@ -233,26 +240,36 @@ def _pairable_candidates(candidates, window_days):
 def companion(
     primary: dict[str, Any],
     candidates: list[dict[str, Any]],
-    window_days: int,
+    window_days: int | None,
     orientation: str = "portrait",
 ) -> dict[str, Any] | None:
     capture = primary.get("capture_dt")
-    if not capture or primary.get("orientation") != orientation:
+    if primary.get("orientation") != orientation or (
+        capture is None and window_days is not None
+    ):
         return None
-    capture_utc = _utc(capture)
+    capture_utc = _utc(capture) if capture is not None else None
     eligible = (
         item
         for item in candidates
         if _different_photo(primary, item)
         and item.get("orientation") == orientation
-        and item.get("capture_dt")
-        and abs((item["capture_dt"].date() - capture.date()).days) <= window_days
+        and (
+            window_days is None
+            or (
+                item.get("capture_dt")
+                and abs((item["capture_dt"].date() - capture.date()).days) <= window_days
+            )
+        )
     )
-    return min(
-        eligible,
-        key=lambda item: (abs(_utc(item["capture_dt"]) - capture_utc), item["id"]),
-        default=None,
-    )
+
+    def rank(item):
+        other_capture = item.get("capture_dt")
+        if capture_utc is None or other_capture is None:
+            return timedelta.max, item["id"]
+        return abs(_utc(other_capture) - capture_utc), item["id"]
+
+    return min(eligible, key=rank, default=None)
 
 
 def _utc(value: datetime) -> datetime:
