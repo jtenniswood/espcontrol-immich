@@ -109,9 +109,10 @@ async def test_empty_memories_fallback_keeps_range_and_does_not_widen():
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_control_labels_persistence_reload_and_filtering(hass, asset, jpeg, freezer):
-    # The offline reload must evaluate the cache against the same date.
-    freezer.move_to(NOW)
+@patch("custom_components.immich_frames.core.session.datetime")
+async def test_control_labels_persistence_reload_and_filtering(clock, hass, asset, jpeg):
+    clock.now.return_value = NOW
+    clock.fromisoformat = datetime.fromisoformat
     entry = frame(hass)
     requests = []
     async def request(_api, method, path, **kwargs):
