@@ -31,7 +31,9 @@ def choices(form):
 async def test_first_frame_still_asks_for_credentials(hass):
     result = await start(hass)
     assert result["step_id"] == "user"
-    assert set(result["data_schema"].schema) == {"url", "api_key"}
+    fields = result["data_schema"].schema
+    assert set(fields) == {"url", "api_key"}
+    assert fields["api_key"].serialize()["selector"]["text"]["type"] == "password"
 
 
 async def test_saved_connection_creates_independent_second_frame(hass):
@@ -93,6 +95,8 @@ async def test_choose_new_connection_does_not_prefill_saved_key(hass):
     result = await start(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"connection_id": "new"})
     assert result["step_id"] == "new_connection"
+    api_key = result["data_schema"].schema["api_key"]
+    assert api_key.serialize()["selector"]["text"]["type"] == "password"
     assert "saved-secret" not in repr(result)
     used = []
 
