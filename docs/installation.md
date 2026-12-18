@@ -12,6 +12,8 @@ For the separate browser/API experience, follow the [optional add-on guide](cont
 4. Enter your Immich server address and API key, choose a photo source and name your frame.
 5. Open the frame's device page and select **Configuration → Screen shape** to match your display.
 
+See [Using your frame](native-integration.md) for all controls. Add the integration again for more frames. For updates, download the new version in HACS and restart Home Assistant; frame settings are retained.
+
 ### Custom repository fallback
 
 If the integration doesn’t appear in HACS search, add it as a custom repository.
@@ -19,8 +21,6 @@ If the integration doesn’t appear in HACS search, add it as a custom repositor
 1. Open **HACS → ⋮ → Custom repositories**.
 2. Enter `https://github.com/jtenniswood/espcontrol-immich`, choose **Integration** and select **Add**.
 3. Return to step 1 under [HACS installation](#hacs-installation).
-
-See [Using your frame](native-integration.md) for all controls. Add the integration again for more frames. For updates, download the new version in HACS and restart Home Assistant; frame settings are retained.
 
 ## Manual installation
 
