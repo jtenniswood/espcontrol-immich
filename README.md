@@ -21,11 +21,13 @@ Immich stores and organises your photos; the companion chooses what to show, siz
 
 You need Home Assistant, [HACS](https://hacs.xyz/), and an **Immich 3.2 or later** server reachable from Home Assistant. Have your server address and a [read-only API key](docs/installation.md#immich-connection-and-permissions) ready.
 
-1. Open **HACS → ⋮ → Custom repositories**. Add `https://github.com/jtenniswood/espcontrol-immich` as an **Integration**.
-2. Download **EspControl Immich Companion** and restart Home Assistant.
+1. Open **HACS** in the Home Assistant sidebar and search for **EspControl Immich Companion**.
+2. Open the result, select **Download**, and restart Home Assistant.
 3. Open **Settings → Devices & services → Add integration → EspControl Immich Companion**.
 4. Enter your Immich address and API key, choose a photo source and name your frame.
 5. Open the frame's device page. Set **Configuration → Screen shape** to match your display, then use its **Image** entity and playback controls.
+
+If the integration doesn’t appear in HACS search, open **HACS → ⋮ → Custom repositories**, enter `https://github.com/jtenniswood/espcontrol-immich`, choose **Integration** and select **Add**. Then return to step 1.
 
 Each frame starts with individual photos, landscape output, the full image visible and a 30-second timer. Add the integration again to create more frames. The companion supplies the image and controls; connecting a physical screen to that image depends on your display's software.
 
