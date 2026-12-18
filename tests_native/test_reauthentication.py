@@ -58,6 +58,8 @@ async def test_expired_key_recovers_same_frame(hass, asset, jpeg, cached):
             flow["flow_id"], {"api_key": "bad"}
         )
         assert result["errors"] == {"base": "invalid_auth"}
+        api_key = result["data_schema"].schema["api_key"]
+        assert api_key.serialize()["selector"]["text"]["type"] == "password"
         assert entry.data["api_key"] == "old-key"
     with (
         patch.object(ImmichApi, "validate_connection"),

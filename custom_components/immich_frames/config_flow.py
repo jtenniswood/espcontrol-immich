@@ -309,7 +309,15 @@ class ImmichFramesConfigFlow(
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_API_KEY): selector.TextSelector(
+                        selector.TextSelectorConfig(
+                            type=selector.TextSelectorType.PASSWORD
+                        )
+                    ),
+                }
+            ),
             errors=errors,
         )
 
@@ -419,7 +427,11 @@ class ImmichFramesConfigFlow(
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_URL): str,
-                    vol.Required(CONF_API_KEY): str,
+                    vol.Required(CONF_API_KEY): selector.TextSelector(
+                        selector.TextSelectorConfig(
+                            type=selector.TextSelectorType.PASSWORD
+                        )
+                    ),
                 }
             ),
             errors=errors,
