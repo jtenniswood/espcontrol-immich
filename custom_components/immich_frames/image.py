@@ -5,7 +5,11 @@ from urllib.parse import quote
 
 from homeassistant.components.image import ImageEntity
 
-from .const import ATTR_ESPCONTROL_CROSSFADE, ATTR_ESPCONTROL_CROSSFADE_SPEED
+from .const import (
+    ATTR_ESPCONTROL_CROSSFADE,
+    ATTR_ESPCONTROL_CROSSFADE_SPEED,
+    ATTR_ESPCONTROL_SLIDESHOW_TIMING,
+)
 from .coordinator import FrameCoordinator
 from .entity import ImmichFrameEntity
 
@@ -29,8 +33,14 @@ class FrameImage(ImmichFrameEntity, ImageEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, str | bool]:
-        """Expose the panel preference alongside links to the displayed photos."""
+        """Expose panel settings and timing alongside links to the displayed photos."""
+        timing = self.coordinator.slideshow_timing
+        # Publish timing and slide identity together because ESPHome receives each
+        # attribute independently. An explicit off value clears the panel state.
         attributes: dict[str, str | bool] = {
+            ATTR_ESPCONTROL_SLIDESHOW_TIMING: (
+                f"{timing[0]}:{timing[1]}:{self.state}" if timing else "off"
+            ),
             ATTR_ESPCONTROL_CROSSFADE: self.coordinator.crossfade,
             ATTR_ESPCONTROL_CROSSFADE_SPEED: self.coordinator.crossfade_speed,
         }
