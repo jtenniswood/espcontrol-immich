@@ -1,14 +1,17 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import datetime, timedelta
+import logging
 from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-import logging
+from homeassistant.util.dt import utcnow
 
 from .api import FrameSnapshot, ImmichApi, ImmichApiError
 from .core.cache import SnapshotStore, connection_identity
@@ -38,11 +41,13 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
             SnapshotStore(self.cache_path.with_suffix(".json")),
             produce,
         )
+        self._slideshow_active = False
+        self._cancel_advance: Callable[[], None] | None = None
+        self._advance_at: datetime | None = None
         super().__init__(
             hass,
             logger=LOGGER,
             name=f"EspControl Immich Companion {entry.title}",
-            update_interval=timedelta(seconds=settings.interval),
             config_entry=entry,
         )
 
@@ -69,7 +74,54 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
 
     @paused.setter
     def paused(self, value):
+        if value == self.paused:
+            return
         self.session.pause() if value else self.session.resume()
+        self._schedule_advance()
+        self.async_update_listeners()
+
+    @property
+    def slideshow_timing(self) -> tuple[int, int] | None:
+        """Return the scheduled advance and the interval, both in seconds."""
+        if self._advance_at is None or self.data is None or self.data.using_cache:
+            return None
+        return int(self._advance_at.timestamp()), self.session.settings.interval
+
+    @callback
+    def async_start_slideshow(self) -> None:
+        self._slideshow_active = True
+        self._schedule_advance()
+        self.async_update_listeners()
+
+    @callback
+    def _cancel_scheduled_advance(self) -> None:
+        if self._cancel_advance is not None:
+            self._cancel_advance()
+            self._cancel_advance = None
+
+    @callback
+    def _stop_advance(self) -> None:
+        self._cancel_scheduled_advance()
+        self._advance_at = None
+
+    @callback
+    def _schedule_advance(self) -> None:
+        self._stop_advance()
+        if (not self._slideshow_active or self.paused or self.hass.is_stopping
+                or self.entry.pref_disable_polling):
+            return
+        # Use the same deadline for the Home Assistant job and the panel ring.
+        self._advance_at = utcnow() + timedelta(seconds=self.session.settings.interval)
+        self._cancel_advance = async_track_point_in_utc_time(
+            self.hass, self._async_advance, self._advance_at
+        )
+
+    async def _async_advance(self, scheduled_at: datetime) -> None:
+        if (self._cancel_advance is not None and self._advance_at == scheduled_at
+                and not self.paused and not self.hass.is_stopping
+                and not self.entry.pref_disable_polling):
+            self._cancel_advance = None
+            await self.async_refresh()
 
     @property
     def store(self):
@@ -83,12 +135,16 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
         self.data = await self.session.restore()
 
     async def _async_update_data(self) -> FrameSnapshot:
+        # Keep the published deadline while a late photo is being prepared.
+        self._cancel_scheduled_advance()
         try:
             result = await self.session.refresh()
         except ImmichApiError as exc:
             if exc.status in (401, 403):
                 raise ConfigEntryAuthFailed(str(exc)) from exc
             raise UpdateFailed(str(exc)) from exc
+        finally:
+            self._schedule_advance()
         if self.session.last_error and self.session.last_error.status in (401, 403):
             # Keep the compatible cached picture visible while HA prompts for a key.
             self.entry.async_start_reauth(self.hass)
@@ -119,21 +175,28 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
         self.session.configure(settings, self.connection_identity)
         if self.hass.config_entries.async_update_entry(self.entry, data=data):
             if timer_only:
-                self.update_interval = timedelta(seconds=settings.interval)
+                self._schedule_advance()
+                self.async_update_listeners()
             else:
+                self._stop_advance()
                 self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
 
     async def async_next(self) -> None:
         self.session.resume()
+        # A manual advance replaces the pending automatic one.
+        self._cancel_scheduled_advance()
         await self.async_refresh()
 
     async def async_previous(self) -> None:
         if (result := self.session.previous()) is not None:
+            self._schedule_advance()
             self.async_set_updated_data(result)
 
     async def async_clear_cache(self) -> None:
         await self.session.clear_cache()
 
     async def async_close(self) -> None:
+        self._slideshow_active = False
+        self._stop_advance()
         await self.session.close()
         await self.api.close()

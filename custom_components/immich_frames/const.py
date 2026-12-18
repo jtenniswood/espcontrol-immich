@@ -6,6 +6,7 @@ CONF_CROSSFADE = "crossfade"
 ATTR_ESPCONTROL_CROSSFADE = "espcontrol_crossfade"
 CONF_CROSSFADE_SPEED = "crossfade_speed"
 ATTR_ESPCONTROL_CROSSFADE_SPEED = "espcontrol_crossfade_speed"
+ATTR_ESPCONTROL_SLIDESHOW_TIMING = "espcontrol_slideshow_timing"
 CROSSFADE_SPEEDS = ("slow", "medium", "fast")
 DEFAULT_CROSSFADE_SPEED = "medium"
 
