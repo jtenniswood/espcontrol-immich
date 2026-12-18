@@ -21,6 +21,8 @@ Each configured frame is one native Home Assistant device. Entity IDs are genera
 
 The Image entity publishes `espcontrol_crossfade` (boolean) and `espcontrol_crossfade_speed` (`slow`, `medium`, or `fast`) when the frame’s settings change. The JPEG and image timestamp stay tied to the displayed photo.
 
+The **Slideshow Progress Ring** configuration switch is off by default and saves per frame. The Image entity publishes its boolean value as `espcontrol_slideshow_progress_ring` and continues to publish `espcontrol_slideshow_timing` for the slideshow clock. Changing the switch preserves the current image and scheduled advance.
+
 The Image entity exposes `open_in_immich` for the single/left photo and `open_second_photo_in_immich` only when a right photo exists. Each is an Immich web URL (`/photos/<asset-id>`) without the API key. Links use the same snapshot as the image, including cached slides and Previous navigation.
 
 The image and metadata entities update from the same coordinator snapshot. The image is replaced only after every selected photo has been downloaded and rendered. During a temporary Immich outage the last complete cached slide remains available.

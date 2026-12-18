@@ -174,7 +174,7 @@ async def test_pairs_only_device_setting_skips_single_cache_and_survives_reload(
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
+async def test_espcontrol_display_preferences_are_per_frame_and_preserve_playback(hass, asset, jpeg):
     entry = frame(hass)
     second = MockConfigEntry(domain=DOMAIN, title="Kitchen", data=dict(entry.data))
 
@@ -193,16 +193,26 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
         await hass.async_block_till_done()
         switch = entity_id(entry, "switch", "crossfade")
         speed = entity_id(entry, "select", "crossfade_speed")
+        progress = entity_id(entry, "switch", "slideshow_progress_ring")
+        other_progress = entity_id(second, "switch", "slideshow_progress_ring")
         image = entity_id(entry, "image", "image")
         other_image = entity_id(second, "image", "image")
         assert registry.async_get(switch).entity_category == EntityCategory.CONFIG
         assert hass.states.get(switch).state == "on"
+        assert registry.async_get(progress).entity_category == EntityCategory.CONFIG
+        assert hass.states.get(progress).state == "off"
+        assert hass.states.get(other_progress).state == "off"
         assert registry.async_get(speed).entity_category == EntityCategory.CONFIG
         assert hass.states.get(speed).attributes["options"] == ["slow", "medium", "fast"]
         assert hass.states.get(speed).state == "medium"
         before = hass.states.get(image)
         assert before.attributes["espcontrol_crossfade_speed"] == "medium"
         assert before.attributes["espcontrol_crossfade"] is True
+        assert before.attributes["espcontrol_slideshow_progress_ring"] is False
+        await hass.services.async_call("switch", "turn_on", {"entity_id": progress}, blocking=True)
+        active = hass.states.get(image)
+        assert active.attributes["espcontrol_slideshow_progress_ring"] is True
+        assert active.attributes["espcontrol_slideshow_timing"] == before.attributes["espcontrol_slideshow_timing"]
         coordinator = hass.data[DOMAIN][entry.entry_id]
         coordinator.paused = True
         snapshot = coordinator.data
@@ -217,6 +227,7 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
                 "entity_id": speed, "option": selected,
             }, blocking=True)
             await hass.services.async_call("switch", service, {"entity_id": switch}, blocking=True)
+            await hass.services.async_call("switch", service, {"entity_id": progress}, blocking=True)
             await hass.async_block_till_done()
             state = hass.states.get(image)
             assert hass.states.get(speed).state == selected
@@ -224,15 +235,21 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
             assert state.attributes["espcontrol_crossfade_speed"] == selected
             assert hass.states.get(other_image).attributes["espcontrol_crossfade_speed"] == "medium"
             assert entry.data["crossfade"] is expected
+            assert entry.data["slideshow_progress_ring"] is expected
+            assert state.attributes["espcontrol_slideshow_progress_ring"] is expected
+            assert state.attributes["espcontrol_slideshow_timing"] == "off"
+            assert hass.states.get(other_image).attributes["espcontrol_slideshow_progress_ring"] is False
             assert state.attributes["espcontrol_crossfade"] is expected
             assert state.state == before.state
             assert state.attributes["entity_picture"] == before.attributes["entity_picture"]
             assert hass.states.get(other_image).attributes["espcontrol_crossfade"] is True
             assert coordinator is hass.data[DOMAIN][entry.entry_id]
             assert coordinator.paused and coordinator.data is snapshot
+        await hass.services.async_call("switch", "turn_on", {"entity_id": progress}, blocking=True)
         await manager.async_configure(form["flow_id"], {"source": "All photos"})
         await hass.async_block_till_done()
         assert entry.data["crossfade"] is False
+        assert entry.data["slideshow_progress_ring"] is True
         assert await hass.config_entries.async_unload(entry.entry_id)
 
     with patch("custom_components.immich_frames.api.ImmichApi._request", side_effect=ImmichApiError("Offline")):
@@ -241,6 +258,9 @@ async def test_crossfade_is_per_frame_and_preserves_playback(hass, asset, jpeg):
         assert hass.data[DOMAIN][entry.entry_id].data.using_cache
         assert hass.states.get(switch).state == "off"
         assert hass.states.get(speed).state == "slow"
+        assert hass.states.get(progress).state == "on"
+        assert hass.states.get(image).attributes["espcontrol_slideshow_progress_ring"] is True
+        assert hass.states.get(image).attributes["espcontrol_slideshow_timing"] == "off"
         assert hass.states.get(image).attributes["espcontrol_crossfade_speed"] == "slow"
         assert hass.states.get(image).attributes["espcontrol_crossfade"] is False
         for config_entry in (entry, second):

@@ -3,13 +3,17 @@ from __future__ import annotations
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.helpers.entity import EntityCategory
 
-from .const import CONF_CROSSFADE, DOMAIN
+from .const import CONF_CROSSFADE, CONF_SLIDESHOW_PROGRESS_RING, DOMAIN
 from .entity import ImmichFrameEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([SlideshowSwitch(coordinator), CrossfadeSwitch(coordinator)])
+    async_add_entities([
+        SlideshowSwitch(coordinator),
+        CrossfadeSwitch(coordinator),
+        SlideshowProgressRingSwitch(coordinator),
+    ])
 
 
 class SlideshowSwitch(ImmichFrameEntity, SwitchEntity):
@@ -47,3 +51,22 @@ class CrossfadeSwitch(ImmichFrameEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         self.coordinator.async_update_settings({CONF_CROSSFADE: False})
+
+
+class SlideshowProgressRingSwitch(ImmichFrameEntity, SwitchEntity):
+    _attr_translation_key = CONF_SLIDESHOW_PROGRESS_RING
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:progress-clock"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, CONF_SLIDESHOW_PROGRESS_RING)
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.slideshow_progress_ring
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.coordinator.async_update_settings({CONF_SLIDESHOW_PROGRESS_RING: True})
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.coordinator.async_update_settings({CONF_SLIDESHOW_PROGRESS_RING: False})

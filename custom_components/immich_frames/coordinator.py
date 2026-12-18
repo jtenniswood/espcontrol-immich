@@ -17,7 +17,14 @@ from .api import FrameSnapshot, ImmichApi, ImmichApiError
 from .core.cache import SnapshotStore, connection_identity
 from .core.session import FrameSession
 from .core.settings import FrameSettings, SETTING_BY_KEY
-from .const import CONF_CROSSFADE, CONF_CROSSFADE_SPEED, CONF_PHOTO_FIT, DEFAULT_CROSSFADE_SPEED, photo_fit
+from .const import (
+    CONF_CROSSFADE,
+    CONF_CROSSFADE_SPEED,
+    CONF_PHOTO_FIT,
+    CONF_SLIDESHOW_PROGRESS_RING,
+    DEFAULT_CROSSFADE_SPEED,
+    photo_fit,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +70,10 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
     @property
     def crossfade_speed(self) -> str:
         return self.entry.data.get(CONF_CROSSFADE_SPEED, DEFAULT_CROSSFADE_SPEED)
+
+    @property
+    def slideshow_progress_ring(self) -> bool:
+        return self.entry.data.get(CONF_SLIDESHOW_PROGRESS_RING, False)
 
     @property
     def history(self):
@@ -157,7 +168,7 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
     def async_update_settings(self, changes: dict[str, Any]) -> None:
         if all(self.entry.data.get(key) == value for key, value in changes.items()):
             return
-        if changes.keys() <= {CONF_CROSSFADE, CONF_CROSSFADE_SPEED}:
+        if changes.keys() <= {CONF_CROSSFADE, CONF_CROSSFADE_SPEED, CONF_SLIDESHOW_PROGRESS_RING}:
             self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, **changes})
             # The panel reads these attributes without fetching a new photo.
             self.async_update_listeners()

@@ -90,6 +90,9 @@
     "switch": {
       "crossfade": {
         "name": "Crossfade"
+      },
+      "slideshow_progress_ring": {
+        "name": "Slideshow Progress Ring"
       }
     },
     "image": {
