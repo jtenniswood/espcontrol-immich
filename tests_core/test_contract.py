@@ -62,6 +62,7 @@ def test_source_change_never_restores_old_album(tmp_path):
         ({}, {"mode": "pairs"}),
         ({}, {"orientation": "portrait"}),
         ({}, {"pair_window_days": 3}),
+        ({"pair_any_time": True}, {}),
         ({}, {"photo_fit": "crop"}),
         ({}, {"screen_shape": "portrait"}),
         ({}, {"time_range": "1_year"}),

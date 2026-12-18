@@ -136,7 +136,7 @@ form.onsubmit=async e=>{
   const data=Object.fromEntries(fields);
   data.album_ids=fields.getAll('album_ids');
   if(data.source==='album'&&!data.album_ids.length){albumStatus.textContent='Choose at least one album to continue.';return;}
-  data.fallback_to_all=form.elements.fallback_to_all.checked;
+  for(const key of ['fallback_to_all','pair_any_time']) data[key]=form.elements[key].checked;
   for(const key of ['pair_window_days','memory_window_days','slideshow_interval']) data[key]=Number(data[key]||0);
   const response=await fetch('api/frames',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
   if(!response.ok){alert(await response.text());return;}

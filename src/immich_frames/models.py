@@ -5,7 +5,11 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 Mode = Literal["single", "pairs", "pairs_only"]
-from custom_components.immich_frames.core.settings import SCREEN_SIZES, FrameSettings
+from custom_components.immich_frames.core.settings import (
+    DEFAULT_PAIR_ANY_TIME,
+    SCREEN_SIZES,
+    FrameSettings,
+)
 
 OUTPUT_SIZE = SCREEN_SIZES["landscape"]
 
@@ -164,6 +168,7 @@ class FrameConfig:
     photo_fit: str | None = None
     time_range: str = "all_time"
     settings_version: int = 2
+    pair_any_time: bool = DEFAULT_PAIR_ANY_TIME
 
     def settings(self) -> FrameSettings:
         data = asdict(self)

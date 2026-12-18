@@ -37,6 +37,7 @@ def test_historical_settings(case):
     [
         {"interval": 9},
         {"pair_window_days": 8},
+        {"pair_any_time": "false"},
         {"fallback_to_all": "false"},
         {"source": "album", "album_ids": []},
         {"source": "smart", "smart_query": " "},

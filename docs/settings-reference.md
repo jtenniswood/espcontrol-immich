@@ -10,6 +10,7 @@ Generated from `core/settings.py`. Run `python scripts/product_contract.py` afte
 | Portrait images | `single` — Single portrait photos only; `pairs` — Single and Paired portrait photos; `pairs_only` — Paired portrait photos only | `single` | selection |
 | Photo orientation | `any` — Mixed (landscapes and portraits); `portrait` — Portrait photos only; `landscape` — Landscape photos only | `any` | selection |
 | Portrait image window | 0–7 | `2` | selection |
+| Pair portraits at any time | `true`, `false` | `False` | selection |
 | Slideshow Timer | 10–86400 | `30` | timer |
 
 Screen outputs are exactly Landscape 1280 × 800, Portrait 800 × 1280, and Square 720 × 720.

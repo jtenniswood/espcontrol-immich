@@ -3,7 +3,8 @@ from __future__ import annotations
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.helpers.entity import EntityCategory
 
-from .const import CONF_CROSSFADE, CONF_SLIDESHOW_PROGRESS_RING, DOMAIN
+from .const import CONF_CROSSFADE, CONF_PAIR_ANY_TIME, CONF_SLIDESHOW_PROGRESS_RING, DOMAIN
+from .core.settings import SETTING_BY_KEY
 from .entity import ImmichFrameEntity
 
 
@@ -13,6 +14,7 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         SlideshowSwitch(coordinator),
         CrossfadeSwitch(coordinator),
         SlideshowProgressRingSwitch(coordinator),
+        PairAnyTimeSwitch(coordinator),
     ])
 
 
@@ -70,3 +72,24 @@ class SlideshowProgressRingSwitch(ImmichFrameEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         self.coordinator.async_update_settings({CONF_SLIDESHOW_PROGRESS_RING: False})
+
+
+class PairAnyTimeSwitch(ImmichFrameEntity, SwitchEntity):
+    _attr_translation_key = CONF_PAIR_ANY_TIME
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = SETTING_BY_KEY[CONF_PAIR_ANY_TIME].icon
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, CONF_PAIR_ANY_TIME)
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.entry.data.get(
+            CONF_PAIR_ANY_TIME, SETTING_BY_KEY[CONF_PAIR_ANY_TIME].default
+        )
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.coordinator.async_update_settings({CONF_PAIR_ANY_TIME: True})
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.coordinator.async_update_settings({CONF_PAIR_ANY_TIME: False})

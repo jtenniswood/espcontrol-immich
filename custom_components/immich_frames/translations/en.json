@@ -93,6 +93,9 @@
       },
       "slideshow_progress_ring": {
         "name": "Slideshow Progress Ring"
+      },
+      "pair_any_time": {
+        "name": "Pair portraits at any time"
       }
     },
     "image": {

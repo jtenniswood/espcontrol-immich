@@ -16,6 +16,9 @@ def home_page() -> str:
                 for value, label in spec.choices
             )
             control = f'<select name="{key}">{options}</select>'
+        elif isinstance(spec.default, bool):
+            checked = " checked" if spec.default else ""
+            control = f'<input name="{key}" type="checkbox"{checked}>'
         else:
             control = f'<input name="{key}" type="number" min="{spec.minimum}" max="{spec.maximum}" value="{spec.default}">'
         controls.append(f"<label>{escape(spec.label)} {control}</label>")

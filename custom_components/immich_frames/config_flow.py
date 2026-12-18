@@ -21,6 +21,7 @@ from .const import (
     CONF_INTERVAL,
     CONF_MEMORY_WINDOW,
     CONF_ORIGINAL_ASPECT_RATIO,
+    CONF_PAIR_ANY_TIME,
     CONF_PHOTO_FIT,
     CONF_SMART_QUERY,
     CONF_SCREEN_SHAPE,
@@ -230,6 +231,7 @@ class FrameSettingsFlow:
         if entry is not None:
             for field in (
                 *PHOTO_SELECTION_DEFAULTS,
+                CONF_PAIR_ANY_TIME,
                 CONF_CROSSFADE,
                 CONF_CROSSFADE_SPEED,
                 CONF_SLIDESHOW_PROGRESS_RING,

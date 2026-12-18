@@ -12,6 +12,7 @@ CONF_MODE = "mode"
 CONF_FILTER = "filter"
 CONF_SMART_QUERY = "smart_query"
 CONF_PAIR_WINDOW = "pair_window_days"
+CONF_PAIR_ANY_TIME = "pair_any_time"
 CONF_ORIENTATION = "orientation"
 CONF_TIME_RANGE = "time_range"
 DEFAULT_TIME_RANGE = "all_time"
@@ -54,6 +55,7 @@ CONF_MEMORY_WINDOW = "memory_window_days"
 CONF_FALLBACK = "fallback_to_all"
 DEFAULT_INTERVAL = 30
 DEFAULT_PAIR_WINDOW = 2
+DEFAULT_PAIR_ANY_TIME = False
 PHOTO_SELECTION_DEFAULTS = {
     CONF_MODE: "single",
     CONF_ORIENTATION: "any",
@@ -192,6 +194,12 @@ SETTINGS = (
         icon="mdi:calendar-range",
     ),
     Setting(
+        CONF_PAIR_ANY_TIME,
+        DEFAULT_PAIR_ANY_TIME,
+        "Pair portraits at any time",
+        icon="mdi:calendar-remove",
+    ),
+    Setting(
         CONF_INTERVAL,
         DEFAULT_INTERVAL,
         "Slideshow Timer",
@@ -244,6 +252,7 @@ class FrameSettings:
     order_field: str = "fileCreatedAt"
     order_direction: str = "random"
     smart_reference_asset_id: str | None = None
+    pair_any_time: bool = DEFAULT_PAIR_ANY_TIME
 
     @classmethod
     def from_options(cls, options: dict) -> FrameSettings:
@@ -264,6 +273,8 @@ class FrameSettings:
     def validate(self) -> None:
         for spec in SETTINGS:
             value = getattr(self, spec.key)
+            if isinstance(spec.default, bool) and not isinstance(value, bool):
+                raise ValueError(f"{spec.key} must be a boolean")
             # Preserve the saved square-only setting, without adding a new UI choice.
             if (
                 spec.choices
