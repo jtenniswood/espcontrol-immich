@@ -6,12 +6,19 @@ For the separate browser/API experience, follow the [optional add-on guide](cont
 
 ## HACS installation
 
+1. Open **HACS** in the Home Assistant sidebar and search for **EspControl Immich Companion**.
+2. Open the result, select **Download**, and restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration → EspControl Immich Companion**.
+4. Enter your Immich server address and API key, choose a photo source and name your frame.
+5. Open the frame's device page and select **Configuration → Screen shape** to match your display.
+
+### Custom repository fallback
+
+If the integration doesn’t appear in HACS search, add it as a custom repository.
+
 1. Open **HACS → ⋮ → Custom repositories**.
-2. Add `https://github.com/jtenniswood/espcontrol-immich` with category **Integration**.
-3. Find **EspControl Immich Companion**, download it and restart Home Assistant.
-4. Open **Settings → Devices & services → Add integration → EspControl Immich Companion**.
-5. Enter your Immich server address and API key, choose a photo source and name your frame.
-6. Open the frame's device page and select **Configuration → Screen shape** to match your display.
+2. Enter `https://github.com/jtenniswood/espcontrol-immich`, choose **Integration** and select **Add**.
+3. Return to step 1 under [HACS installation](#hacs-installation).
 
 See [Using your frame](native-integration.md) for all controls. Add the integration again for more frames. For updates, download the new version in HACS and restart Home Assistant; frame settings are retained.
 
