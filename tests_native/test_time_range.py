@@ -109,7 +109,9 @@ async def test_empty_memories_fallback_keeps_range_and_does_not_widen():
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_control_labels_persistence_reload_and_filtering(hass, asset, jpeg):
+async def test_control_labels_persistence_reload_and_filtering(hass, asset, jpeg, freezer):
+    # The offline reload must evaluate the cache against the same date.
+    freezer.move_to(NOW)
     entry = frame(hass)
     requests = []
     async def request(_api, method, path, **kwargs):
@@ -122,9 +124,7 @@ async def test_control_labels_persistence_reload_and_filtering(hass, asset, jpeg
                     datetime.fromisoformat(query["takenAt"]["gte"]) <= datetime.fromisoformat(photo["localDateTime"]) <= datetime.fromisoformat(query["takenAt"]["lte"])]
         return jpeg
 
-    with patch.object(ImmichApi, "_request", request), patch("custom_components.immich_frames.core.session.datetime") as clock:
-        clock.now.return_value = NOW
-        clock.fromisoformat = datetime.fromisoformat
+    with patch.object(ImmichApi, "_request", request):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         entity_id = er.async_get(hass).async_get_entity_id("select", DOMAIN, f"{entry.entry_id}_time_range")
