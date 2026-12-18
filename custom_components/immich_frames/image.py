@@ -8,6 +8,7 @@ from homeassistant.components.image import ImageEntity
 from .const import (
     ATTR_ESPCONTROL_CROSSFADE,
     ATTR_ESPCONTROL_CROSSFADE_SPEED,
+    ATTR_ESPCONTROL_SLIDESHOW_PROGRESS_RING,
     ATTR_ESPCONTROL_SLIDESHOW_TIMING,
 )
 from .coordinator import FrameCoordinator
@@ -41,6 +42,7 @@ class FrameImage(ImmichFrameEntity, ImageEntity):
             ATTR_ESPCONTROL_SLIDESHOW_TIMING: (
                 f"{timing[0]}:{timing[1]}:{self.state}" if timing else "off"
             ),
+            ATTR_ESPCONTROL_SLIDESHOW_PROGRESS_RING: self.coordinator.slideshow_progress_ring,
             ATTR_ESPCONTROL_CROSSFADE: self.coordinator.crossfade,
             ATTR_ESPCONTROL_CROSSFADE_SPEED: self.coordinator.crossfade_speed,
         }
