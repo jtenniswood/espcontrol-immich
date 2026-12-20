@@ -29,6 +29,14 @@ The container now uses the native renderer: exact screen dimensions, centred ful
 
 Legacy container records keep their landscape size and saved cover/contain preference. New frames default to Show full image; `screen_shape`, `photo_fit` and `time_range` are available through its existing frame API and its creation form. Explicit sort order and legacy square-only orientation remain supported. Display firmware and the native Home Assistant experience are unaffected by these container-specific migration changes.
 
+## Playback memory
+
+The add-on and the native integration each share two photo slots across all of their connections. One photo can download while another decodes. Full-resolution rotation and resizing use one decoder at a time. Rotated RGB photos and RGBA photos use separate colour channels to avoid a second full-size RGB image. The renderer keeps the same Lanczos filtering, padding samples and JPEG settings.
+
+Each frame keeps up to 20 slides and 8 MiB of rendered JPEGs in memory. The current slide always stays available. Large slides can shorten Previous history, while recent-photo exclusion still considers the last ten slides. The add-on's separate `cache_limit_mb` option governs disk storage.
+
+On macOS or Linux, run `python scripts/measure_playback_memory.py photo.jpg --paired --frames 2` to measure simultaneous refreshes with a local photo. Add `--rounds 45` to check history retention. Run each comparison in a new process with the same input and Pillow version. The script replaces Immich requests with local reads and uses temporary frame storage.
+
 ## Settings upgrades and rollback
 
 Native config entries move from version 1 to 2 through `async_migrate_entry`. This maps old device presets to screen shapes, single-album IDs to album lists, and the old aspect-ratio flag to explicit photo fit. Connection credentials, config-entry identifiers, device identifiers and entity identifiers are retained. Future versions are rejected instead of being silently downgraded.

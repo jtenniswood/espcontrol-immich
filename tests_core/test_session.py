@@ -99,3 +99,29 @@ async def test_timer_edit_preserves_pause_history_and_cache(tmp_path):
     assert session.paused
     assert len(session.history) == 1
     assert session.store.path.read_bytes() == cached
+
+
+async def test_cached_failure_does_not_retain_download_traceback(tmp_path):
+    from custom_components.immich_frames.core.errors import ImmichApiError
+
+    async def produce(settings, generation, recent_ids, *, now, today):
+        if generation == 1:
+            return slide(now)
+        try:
+            raise OSError("damaged original")
+        except OSError as exc:
+            raise ImmichApiError("preview denied", 403) from exc
+
+    session = FrameSession(
+        FrameSettings(), "account", SnapshotStore(tmp_path / "slide.json"), produce
+    )
+    original = await session.refresh()
+    cached = await session.refresh()
+    session.pause()
+    assert cached.image is original.image
+    assert cached.status == "invalid_api_key"
+    assert session.last_error.status == 403
+    assert str(session.last_error) == "preview denied"
+    assert session.last_error.__traceback__ is None
+    assert session.last_error.__cause__ is None
+    assert session.last_error.__context__ is None

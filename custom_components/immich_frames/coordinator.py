@@ -15,6 +15,7 @@ from homeassistant.util.dt import utcnow
 
 from .api import FrameSnapshot, ImmichApi, ImmichApiError
 from .core.cache import SnapshotStore, connection_identity
+from .core.client import PhotoLimits
 from .core.session import FrameSession
 from .core.settings import FrameSettings, SETTING_BY_KEY
 from .const import (
@@ -23,6 +24,7 @@ from .const import (
     CONF_PHOTO_FIT,
     CONF_SLIDESHOW_PROGRESS_RING,
     DEFAULT_CROSSFADE_SPEED,
+    DOMAIN,
     photo_fit,
 )
 
@@ -33,7 +35,11 @@ class FrameCoordinator(DataUpdateCoordinator[FrameSnapshot]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
-        self.api = ImmichApi(entry.data["url"], entry.data["api_key"])
+        self.api = ImmichApi(
+            entry.data["url"],
+            entry.data["api_key"],
+            photo_limits=hass.data.setdefault(f"{DOMAIN}_photo_limits", PhotoLimits()),
+        )
         self.cache_path = Path(
             hass.config.path(".storage", f"immich_frames_{entry.entry_id}")
         )

@@ -16,7 +16,7 @@ from urllib.parse import quote, urlparse
 
 from aiohttp import web
 
-from custom_components.immich_frames.core.client import ImmichApi
+from custom_components.immich_frames.core.client import ImmichApi, PhotoLimits
 from custom_components.immich_frames.core.errors import ImmichApiError as ImmichError
 from .models import FrameConfig, Photo, Slide
 from .filtering import FilterValidationError
@@ -49,6 +49,7 @@ class FrameApp:
             )
         self.sessions: dict[str, FrameSession] = {}
         self.clients: dict[str, ImmichApi] = {}
+        self._photo_limits = PhotoLimits()
         self.client = (
             self._client_for("default")
             if self.storage.get_connection("default")
@@ -68,7 +69,7 @@ class FrameApp:
         connection = self.storage.get_connection(connection_id)
         if connection is None:
             raise ValueError(f"Unknown Immich connection: {connection_id}")
-        client = ImmichApi(connection[1], connection[2])
+        client = ImmichApi(connection[1], connection[2], photo_limits=self._photo_limits)
         self.clients[connection_id] = client
         return client
 
@@ -237,9 +238,8 @@ class FrameApp:
                 text=f"Unable to verify Immich connection: {exc}"
             ) from exc
         self.storage.save_connection(connection_id, name, url, api_key)
-        old_client = self.clients.get(connection_id)
-        client = ImmichApi(url, api_key)
-        self.clients[connection_id] = client
+        old_client = self.clients.pop(connection_id, None)
+        client = self._client_for(connection_id)
         if connection_id == "default":
             self.client = client
         for frame in self.storage.list_frames():

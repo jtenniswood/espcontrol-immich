@@ -1,14 +1,17 @@
 from __future__ import annotations
+
 import asyncio
 import logging
 import re
 from collections.abc import Callable
 from typing import Any
+
 import aiohttp
 from PIL import Image
+
+from .engine import _datetime
 from .errors import ImmichApiError
 from .rendering import image_size
-from .engine import _datetime
 
 LOGGER = logging.getLogger(__name__)
 
@@ -60,12 +63,46 @@ def _photo(asset: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+class PhotoLimits:
+    """One host can fetch a pair concurrently, but decode only one original."""
+
+    def __init__(self) -> None:
+        self.slots = asyncio.Semaphore(2)
+        self._decoder = asyncio.Lock()
+
+    async def process[T](self, prepare: Callable[[bytes], T], payload: bytes) -> T:
+        # Cancelling the caller cannot stop Pillow in its worker thread. Only
+        # reopen the decoder slot when the thread has actually finished.
+        await self._decoder.acquire()
+        worker = asyncio.create_task(asyncio.to_thread(prepare, payload))
+        worker.add_done_callback(self._finished)
+        try:
+            return await asyncio.shield(worker)
+        finally:
+            # A failed task owns its traceback, which includes this frame.
+            # Break the cycle immediately so a preview can reuse the memory.
+            del worker
+
+    def _finished(self, worker: asyncio.Task) -> None:
+        self._decoder.release()
+        if not worker.cancelled():
+            worker.exception()  # Observe errors even if the caller went away.
+
+
 class ImmichApi:
-    def __init__(self, base_url: str, api_key: str, session=None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        session=None,
+        *,
+        photo_limits: PhotoLimits | None = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.session = session
         self._owned_session = session is None
+        self._photo_limits = photo_limits or PhotoLimits()
 
     async def __aenter__(self):
         return self
@@ -240,18 +277,26 @@ class ImmichApi:
         Byte consumers keep the original payload. Playback supplies a tile
         renderer so a successful decode also produces the display-sized image.
         """
-        try:
-            # Immich serves originals for web-compatible formats and converted
-            # full-size images for formats such as HEIC when available.
-            fullsize = await self.thumbnail(asset_id, size="fullsize")
-            if prepare is not None:
-                return await asyncio.to_thread(prepare, fullsize)
-            await asyncio.to_thread(image_size, fullsize)
-            return fullsize
-        except (ImmichApiError, OSError, ValueError, Image.DecompressionBombError):
-            LOGGER.debug("Full-size photo unavailable; using the preview")
-        preview = await self.thumbnail(asset_id)
-        return preview if prepare is None else await asyncio.to_thread(prepare, preview)
+        # Acquire before downloading so queued frames retain no source bytes.
+        async with self._photo_limits.slots:
+            try:
+                return await self._fullsize(asset_id, prepare)
+            except (ImmichApiError, OSError, ValueError, Image.DecompressionBombError):
+                LOGGER.debug("Full-size photo unavailable; using the preview")
+            preview = await self.thumbnail(asset_id)
+            if prepare is None:
+                return preview
+            return await self._photo_limits.process(prepare, preview)
+
+    async def _fullsize(
+        self, asset_id: str, prepare: Callable[[bytes], Image.Image] | None
+    ) -> bytes | Image.Image:
+        # Leave this scope before fetching a fallback for a damaged original.
+        payload = await self.thumbnail(asset_id, size="fullsize")
+        if prepare is not None:
+            return await self._photo_limits.process(prepare, payload)
+        await self._photo_limits.process(image_size, payload)
+        return payload
 
     async def capabilities(self) -> dict[str, Any]:
         version = await self.version()

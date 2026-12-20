@@ -125,7 +125,9 @@ class FrameSession:
             except ImmichApiError as exc:
                 if self._closed or revision != self._revision:
                     return self.current
-                self.last_error = exc
+                # A live traceback can keep the failed download and decoded pixels
+                # alive for as long as a cached frame stays paused.
+                self.last_error = ImmichApiError(str(exc), exc.status)
                 if self.current is None:
                     raise
                 status = (

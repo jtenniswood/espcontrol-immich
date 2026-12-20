@@ -132,3 +132,21 @@ async def test_cache_write_failure_does_not_fail_setup(hass, asset, jpeg):
         await hass.async_block_till_done()
         assert hass.data[DOMAIN][entry.entry_id].data.image
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_native_frames_share_photo_limits(hass):
+    from custom_components.immich_frames.coordinator import FrameCoordinator
+
+    def coordinator(name):
+        entry = MockConfigEntry(domain=DOMAIN, title=name, data={
+            "url": f"http://{name}.test", "api_key": name,
+        })
+        entry.add_to_hass(hass)
+        return FrameCoordinator(hass, entry)
+
+    hall, kitchen = coordinator("hall"), coordinator("kitchen")
+    try:
+        assert hall.api._photo_limits is kitchen.api._photo_limits
+    finally:
+        await hall.async_close()
+        await kitchen.async_close()
