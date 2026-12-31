@@ -1,3 +1,6 @@
-# This pins Home Assistant 2026.9.2 and its matching fixtures; requires Python 3.14.
+# This pins Home Assistant 2026.9.2 and its matching fixtures.
 pytest-homeassistant-custom-component==0.13.365
+# Match Home Assistant 2026.9.2's package_constraints.txt. Newer habluetooth
+# releases remove recover_adapter, which these native fixtures patch.
+habluetooth==6.26.11
 ruff==0.16.8
