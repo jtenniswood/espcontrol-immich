@@ -1,9 +1,6 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest
 FROM $BUILD_FROM
 
-ARG SOURCE_COMMIT=local
-LABEL org.opencontainers.image.revision=$SOURCE_COMMIT
-
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
@@ -15,4 +12,6 @@ RUN apk add --no-cache python3 py3-pip jpeg tiff openjpeg zlib libwebp && \
 
 COPY immich_frames/run.sh /run.sh
 RUN chmod a+x /run.sh
+ARG SOURCE_COMMIT=local
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT
 CMD ["/run.sh"]
