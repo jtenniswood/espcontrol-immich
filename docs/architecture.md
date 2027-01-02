@@ -63,6 +63,11 @@ Generate a repeatable visual acceptance sheet with `python scripts/render_exampl
 
 Run `python scripts/product_contract.py --check` to check generated content, or omit `--check` to regenerate it after a settings change. Run `python scripts/check_release.py` to check the package and container versions, which are independent of the HACS version.
 
+The runner02 Docker daemon runs rootless. It uses its built-in BuildKit cache
+and receives ARM64 emulation from the host. On Ubuntu, install `qemu-user` and
+enable its `qemu-aarch64.conf` under `/etc/binfmt.d/` with the `F` flag. The CI
+container job verifies that its selected architecture can execute before building.
+
 Each push to `main` publishes a release after CI and HACS validation pass. The integration manifest supplies the major and minor version. The CI run number supplies the patch, so a retry keeps the same version. The workflow stamps that version into the HACS ZIP and tests installing it. The Git tag and both renderer images use the same `vMAJOR.MINOR.RUN_NUMBER` tag. The release includes generated notes, the tested ZIP and both image provenance files.
 
 For an explicit release, use **Actions → Publish Immich Frames → Run workflow** on a reviewed ref and supply `v` followed by its full source manifest version. If publishing a GitHub release yourself, attach the matching ZIP first. The published-release event validates and publishes the container images.

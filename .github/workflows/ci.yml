@@ -90,7 +90,22 @@ jobs:
             base: ghcr.io/home-assistant/aarch64-base:latest
     steps:
       - uses: actions/checkout@v7
+      - name: Detect rootless Docker
+        if: runner.environment == 'self-hosted'
+        id: docker-mode
+        run: |
+          security_options=$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}')
+          if grep -Fxq name=rootless <<< "$security_options"; then
+            echo 'rootless=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: docker/setup-qemu-action@v4
+        if: steps.docker-mode.outputs.rootless != 'true'
+      - name: Verify host-provided emulation
+        if: steps.docker-mode.outputs.rootless == 'true'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          BASE: ${{ matrix.base }}
+        run: docker run --rm --platform "$PLATFORM" --entrypoint /bin/true "$BASE"
       - name: Name the persistent Buildx builder
         if: runner.environment == 'self-hosted'
         id: builder-name
@@ -100,9 +115,18 @@ jobs:
           slug=$(printf '%s' "$RUNNER_INSTANCE" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -cs 'a-z0-9' '-' | cut -c1-40)
           suffix=$(printf '%s' "$RUNNER_INSTANCE" | sha256sum | cut -c1-12)
           printf 'name=espcontrol-immich-%s-%s\n' "$slug" "$suffix" >> "$GITHUB_OUTPUT"
+      - name: Use the rootless daemon's persistent BuildKit
+        if: steps.docker-mode.outputs.rootless == 'true'
+        env:
+          BUILDER_NAME: ${{ steps.builder-name.outputs.name }}
+        run: |
+          if ! docker context inspect "$BUILDER_NAME" >/dev/null 2>&1; then
+            docker context create "$BUILDER_NAME" --from "$(docker context show)"
+          fi
+          # Select the matching Docker context for the docker-driver builder.
+          printf 'DOCKER_HOST=\nDOCKER_CONTEXT=%s\n' "$BUILDER_NAME" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@v4
-        if: runner.environment == 'self-hosted'
-        id: persistent-builder
+        if: runner.environment == 'self-hosted' && steps.docker-mode.outputs.rootless != 'true'
         with:
           name: ${{ steps.builder-name.outputs.name }}
           use: false
@@ -120,7 +144,7 @@ jobs:
       - run: mkdir -p "${{ runner.temp }}/candidate-${{ matrix.name }}"
       - uses: docker/build-push-action@v7
         with:
-          builder: ${{ steps.persistent-builder.outputs.name || steps.ephemeral-builder.outputs.name }}
+          builder: ${{ steps.builder-name.outputs.name || steps.ephemeral-builder.outputs.name }}
           context: .
           file: immich_frames/Dockerfile
           platforms: ${{ matrix.platform }}
