@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
     strategy:
       matrix:
         python: ['3.12', '3.13']
@@ -43,7 +43,7 @@ jobs:
     outputs:
       tag: ${{ steps.package.outputs.tag }}
       filename: ${{ steps.package.outputs.filename }}
-    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -71,13 +71,13 @@ jobs:
           overwrite: true
 
   hassfest:
-    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/hassfest.sh
 
   container:
-    runs-on: [self-hosted, Linux, X64, espcontrol-immich]
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
     needs: [tests, native-integration, hassfest]
     strategy:
       matrix:
