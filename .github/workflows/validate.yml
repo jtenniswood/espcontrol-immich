@@ -14,7 +14,7 @@ permissions:
 jobs:
   hacs:
     name: HACS
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich", "runner"]') }}
     steps:
       - name: Validate HACS publishing requirements
         uses: hacs/action@main

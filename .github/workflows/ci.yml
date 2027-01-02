@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich", "runner"]') }}
     strategy:
       matrix:
         python: ['3.12', '3.13']
@@ -43,7 +43,7 @@ jobs:
     outputs:
       tag: ${{ steps.package.outputs.tag }}
       filename: ${{ steps.package.outputs.filename }}
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich", "runner"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -71,13 +71,13 @@ jobs:
           overwrite: true
 
   hassfest:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich", "runner"]') }}
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/hassfest.sh
 
   container:
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich"]') }}
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || fromJSON('["self-hosted", "Linux", "X64", "espcontrol-immich", "runner"]') }}
     needs: [tests, native-integration, hassfest]
     strategy:
       matrix:
@@ -91,10 +91,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
+      - name: Name the persistent Buildx builder
+        if: runner.environment == 'self-hosted'
+        id: builder-name
+        env:
+          RUNNER_INSTANCE: ${{ runner.name }}
+        run: |
+          slug=$(printf '%s' "$RUNNER_INSTANCE" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -cs 'a-z0-9' '-' | cut -c1-40)
+          suffix=$(printf '%s' "$RUNNER_INSTANCE" | sha256sum | cut -c1-12)
+          printf 'name=espcontrol-immich-%s-%s\n' "$slug" "$suffix" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
+        if: runner.environment == 'self-hosted'
+        id: persistent-builder
+        with:
+          name: ${{ steps.builder-name.outputs.name }}
+          use: false
+          cleanup: false
+          # BuildKit prunes unused records in this builder's own cache volume.
+          buildkitd-config-inline: |
+            [worker.oci]
+              gc = true
+              reservedSpace = "2GB"
+              maxUsedSpace = "10GB"
+              minFreeSpace = "10GB"
+      - uses: docker/setup-buildx-action@v4
+        if: runner.environment == 'github-hosted'
+        id: ephemeral-builder
       - run: mkdir -p "${{ runner.temp }}/candidate-${{ matrix.name }}"
       - uses: docker/build-push-action@v7
         with:
+          builder: ${{ steps.persistent-builder.outputs.name || steps.ephemeral-builder.outputs.name }}
           context: .
           file: immich_frames/Dockerfile
           platforms: ${{ matrix.platform }}
